@@ -2,6 +2,7 @@ package com.tales.mandarimcraft;
 
 import com.tales.mandarimcraft.core.Rules;
 import com.tales.mandarimcraft.core.Word;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -10,6 +11,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** O que o jogador carrega (inventário, armadura, mão secundária), nunca o que está em baús. */
@@ -30,16 +32,22 @@ final class Bag {
         if (w != null) out.add(new Rules.Stack(w.key, Registries.ITEM.getId(s.getItem()).toString(), s.getCount()));
     }
 
-    /** tira até k deste item; devolve quantos tirou */
+    /** tira até k deste item, começando pelos que valem menos; devolve quantos tirou */
     static int remove(ServerPlayerEntity p, String itemId, int k) {
         Item item = Registries.ITEM.get(Identifier.of(itemId));
         PlayerInventory inv = p.getInventory();
+        List<ItemStack> all = new ArrayList<>();
+        for (int i = 0; i < inv.size(); i++) all.add(inv.getStack(i));
+        all.add(p.currentScreenHandler.getCursorStack());
+        all.removeIf(s -> !s.isOf(item) || Vocab.of(s) == null);   // a garrafa com água é o mesmo item da poção, mas não entrou na pergunta
+        all.sort(Comparator.comparing(Bag::special).thenComparingInt(s -> -s.getDamage()));
         int n = 0;
-        for (int i = 0; i < inv.size() && n < k; i++) if (inv.getStack(i).isOf(item)) n += inv.removeStack(i, k - n).getCount();
-        ItemStack cur = p.currentScreenHandler.getCursorStack();
-        if (n < k && cur.isOf(item)) n += cur.split(k - n).getCount();
+        for (ItemStack s : all) if (n < k) n += s.split(k - n).getCount();
         inv.markDirty();
         p.currentScreenHandler.sendContentUpdates();
         return n;
     }
+
+    /** encantado, com nome, cheio, escrito: sai por último. Entre os comuns, o mais gasto vai primeiro */
+    private static boolean special(ItemStack s) { return !s.getComponentChanges().withRemovedIf(t -> t == DataComponentTypes.DAMAGE).isEmpty(); }
 }

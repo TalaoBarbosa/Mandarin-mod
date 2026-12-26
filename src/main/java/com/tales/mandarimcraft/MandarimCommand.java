@@ -62,15 +62,16 @@ final class MandarimCommand {
     private static int power(CommandContext<ServerCommandSource> c, boolean on) throws CommandSyntaxException {
         ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
         Player pd = data.get(p.getUuid());
+        if (on && !pd.paused) { c.getSource().sendFeedback(() -> Text.literal("O mod já está ligado neste mundo."), false); return 1; }
         boolean first = on && !pd.started;
-        if (on && pd.paused) Rules.protect(pd, Bag.stacks(p, true));   // o que já está com ele também vira pergunta, mas errar não tira
+        if (on) Rules.protect(pd, Bag.stacks(p, true));   // o que já está com ele também vira pergunta, mas errar não tira
         if (!on) MandarimCraft.cancel(p, false);
         pd.started |= on;
         pd.paused = !on;
         data.save();
         MandarimCraft.sendProgress(p);
         c.getSource().sendFeedback(() -> on
-                ? Text.literal("Mandarim Craft ligado. Item novo no inventário vira pergunta; o que você já tem agora não se perde. ").formatted(Formatting.GREEN).append(button("Testar o microfone", "/hanyu ajustes", "Mostra se o mod está ouvindo você."))
+                ? Text.literal("Mandarim Craft ligado. Item novo no inventário vira pergunta. O que você já carrega também, mas errar a palavra nova não tira esses. ").formatted(Formatting.GREEN).append(button("Testar o microfone", "/hanyu ajustes", "Mostra se o mod está ouvindo você."))
                 : Text.literal("Mandarim Craft pausado. ").formatted(Formatting.GRAY).append(button("Continuar", "/mandarim continuar", "As perguntas voltam.")), false);
         long outside = data.known(p.getUuid()).keySet().stream().filter(w -> Vocab.get(w) != null && !pd.learned.containsKey(w)).count();
         if (first && outside > 0) c.getSource().sendFeedback(() -> Text.literal("Você já aprendeu " + outside + (outside == 1 ? " palavra" : " palavras") + " em outros mundos. ").formatted(Formatting.GRAY)
@@ -93,7 +94,7 @@ final class MandarimCommand {
         Map<String, Integer> known = new HashMap<>(data.known(p.getUuid()));
         known.keySet().removeIf(w -> Vocab.get(w) == null);
         int n = Rules.bring(data.get(p.getUuid()), known);
-        MandarimCraft.cancel(p, false);
+        if (n > 0) MandarimCraft.cancel(p, false);   // a palavra perguntada pode ter acabado de virar revisão
         data.save();
         MandarimCraft.sendProgress(p);
         c.getSource().sendFeedback(() -> Text.literal(n == 0 ? "Não há palavras de outros mundos para trazer." : n + (n == 1 ? " palavra veio" : " palavras vieram") + " de outros mundos: agora elas aparecem como revisão."), false);
@@ -144,7 +145,7 @@ final class MandarimCommand {
             data.known(p.getUuid()).remove(w.key);
             if (Rules.forget(pd, w.key, held)) n++;
         }
-        MandarimCraft.cancel(p, false);
+        if (n > 0) MandarimCraft.cancel(p, false);
         data.save();
         MandarimCraft.sendProgress(p);
         final int fn = n;

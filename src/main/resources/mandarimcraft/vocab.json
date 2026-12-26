@@ -40,8 +40,8 @@
     }
    ],
    "audio": [
-    "w:木",
-    "w:板"
+    "w:牧场#1",
+    "w:地板#2"
    ],
    "rec": "木板"
   },
@@ -342,7 +342,10 @@
    "py": "tu3",
    "pt": "terra",
    "items": [
-    "#minecraft:dirt"
+    "minecraft:dirt",
+    "minecraft:coarse_dirt",
+    "minecraft:rooted_dirt",
+    "minecraft:podzol"
    ],
    "alts": [
     {
@@ -597,7 +600,7 @@
    "py": "mei2",
    "pt": "carvão",
    "items": [
-    "#minecraft:coals"
+    "minecraft:coal"
    ],
    "alts": [],
    "mw": [
@@ -701,8 +704,8 @@
     }
    ],
    "audio": [
-    "w:铁",
-    "w:块"
+    "w:铁道#1",
+    "w:赶快#2"
    ],
    "rec": "铁块"
   },
@@ -1699,8 +1702,8 @@
     }
    ],
    "audio": [
-    "w:猪",
-    "w:肉"
+    "w:珠子#1",
+    "w:肌肉#2"
    ],
    "rec": "猪肉"
   },
@@ -2258,8 +2261,8 @@
     }
    ],
    "audio": [
-    "s:fu3",
-    "s:rou4"
+    "w:腐败#1",
+    "w:骨肉#2"
    ],
    "rec": "腐 肉"
   },

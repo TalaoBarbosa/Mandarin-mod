@@ -115,7 +115,7 @@ public class MandarimCraft implements ModInitializer {
                 : "O arquivo de progresso deste mundo estava estragado e não deu para recuperar (guardei uma cópia, mandarimcraft.json.com-erro, na pasta do mundo).").formatted(Formatting.YELLOW)), false);
         if (!pd.started) {
             p.sendMessage(prefix().append(Text.literal("Quando um item novo entra no inventário, diga o nome dele em chinês, com os tons certos. Errou: perde o item. ").formatted(Formatting.WHITE))
-                    .append(button("Ligar neste mundo", "/mandarim comecar", "O que você já tem não se perde.")).append(" ")
+                    .append(button("Ligar neste mundo", "/mandarim comecar", "Errar palavra nova não tira o que você já carrega.")).append(" ")
                     .append(button("Testar o microfone", "/hanyu ajustes", "Mostra se o mod está ouvindo você.")), false);
         } else if (pd.paused) {
             p.sendMessage(prefix().append(gray("Pausado neste mundo. ")).append(button("Continuar", "/mandarim continuar", "As perguntas voltam.")), false);

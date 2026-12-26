@@ -109,12 +109,43 @@ class RulesTest {
         assertEquals("diamond_pickaxe", pergunta(t, s("gao", "iron_pickaxe", 1), s("gao", "diamond_pickaxe", 1)).item());
     }
 
+    @Test void oQueEleJaTinhaContinuaProtegidoDepoisDeAprender() {
+        Stack dela = s("gao", "diamond_pickaxe", 1);
+        // aprendeu, errou a revisão e a palavra voltou a ser nova: a picareta de antes do mod não entra em jogo
+        Player p = jogando(); p.countTicks = -1_000_000; Rules.protect(p, List.of(dela));
+        Rules.answer(p, pergunta(p, dela), true, List.of(dela)); passa(p, 11);
+        assertTrue(Rules.answer(p, pergunta(p, dela), false, List.of(dela)).newAgain()); passa(p, 1);
+        Ask a = pergunta(p, dela); assertEquals(Kind.NEW, a.kind()); assertEquals(0, a.stake());
+        // já sabia a palavra quando ligou o mod: vale o mesmo
+        Player q = sabe("gao"); Rules.protect(q, List.of(dela)); passa(q, 11);
+        Rules.answer(q, pergunta(q, dela), false, List.of(dela)); passa(q, 1);
+        assertEquals(0, pergunta(q, dela).stake());
+    }
+
+    /** ouro bruto e barra são a mesma palavra (金子): derreter o que já era dele não põe nada em jogo */
+    @Test void oQueMudaDeItemSemMudarDePalavraContinuaDele() {
+        Player p = jogando(); Rules.protect(p, List.of(s("jinzi", "raw_gold", 20)));
+        Ask a = pergunta(p, s("jinzi", "gold_ingot", 20)); assertEquals(0, a.stake());
+        assertEquals(0, Rules.answer(p, a, false, List.of(s("jinzi", "gold_ingot", 20))).lose()); passa(p, 2);
+        // cinco barras novas ao lado do ouro de antes: só elas
+        a = pergunta(p, s("jinzi", "raw_gold", 20), s("jinzi", "gold_ingot", 5)); assertEquals("gold_ingot", a.item()); assertEquals(5, a.stake());
+        // um item de antes não protege uma pilha nova de outro item com a mesma palavra
+        Player q = jogando(); Rules.protect(q, List.of(s("mutou", "oak_log", 1)));
+        assertEquals(64, pergunta(q, s("mutou", "oak_log", 1), s("mutou", "birch_log", 64)).stake());
+        // o que vira outra palavra é item novo
+        assertEquals(20, pergunta(q, s("niupai", "cooked_beef", 20)).stake());
+    }
+
     @Test void arquivoAntigoContinuaProtegido() {
         Player p = new Gson().fromJson("{\"paused\":false,\"started\":true,\"grace\":[\"zuanshi\"],\"learned\":{\"tu\":5},\"playTicks\":4000,\"review\":{\"tu\":{\"stage\":2,\"level\":1,\"due\":9000},\"hua\":null}}", Player.class).fix();
         List<Stack> inv = List.of(s("zuanshi", 30));
         Rules.time(p, 5, inv);
         assertTrue(p.grace.isEmpty()); assertEquals(2, p.review.get("tu").stage); assertFalse(p.review.containsKey("hua"));
         assertEquals(0, Rules.next(p, inv, n -> 0).stake()); assertEquals(Rules.GAP_SECONDS, p.gapSeconds);
+        // estava pausado: "continuar" já protege, e a lista antiga não conta os mesmos itens outra vez
+        Player q = new Gson().fromJson("{\"started\":true,\"grace\":[\"zuanshi\"]}", Player.class).fix();
+        Rules.protect(q, inv); Rules.time(q, 5, inv);
+        assertEquals(10, pergunta(q, s("zuanshi", 40)).stake());
     }
 
     @Test void revisaoCobraUmQuartoEFicaMaisDificilSoQuandoAcerta() {
@@ -136,10 +167,12 @@ class RulesTest {
         passa(p, 1); Ask a = pergunta(p, f); assertEquals(Kind.NEW, a.kind()); assertEquals(1, a.stake()); assertEquals(0, a.level());
     }
 
-    @Test void tresRevisoesSeguidasDominam() {
+    @Test void tresRevisoesDominamECadaErroDescontaUma() {
         Player p = sabe("hua"); Stack f = s("hua", 5); boolean dominou = false;
         for (int min : new int[]{10, 30, 120}) { passa(p, min); Ask a = pergunta(p, f); assertEquals(Kind.REVIEW, a.kind()); assertFalse(dominou); dominou = Rules.answer(p, a, true, List.of(f)).mastered(); }
         assertTrue(dominou);
+        Player q = sabe("hua"); int n = 0;
+        for (boolean ok : new boolean[]{true, true, false, true, true}) { passa(q, 121); n++; dominou = Rules.answer(q, pergunta(q, f), ok, List.of(f)).mastered(); assertEquals(n == 5, dominou, "revisão " + n); }
     }
 
     @Test void quantidadeAcadaVinteMinutosEComecaPequena() {

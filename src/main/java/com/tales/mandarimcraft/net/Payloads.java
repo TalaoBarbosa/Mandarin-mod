@@ -65,7 +65,7 @@ public final class Payloads {
 
     /**
      * servidor → cliente: como o jogador está neste mundo, para o dicionário e os ajustes. active = o mod está ligado;
-     * gap = segundos de sossego entre perguntas; learned = palavra → revisões seguidas certas; fails = palavra → erros.
+     * gap = segundos de sossego entre perguntas; learned = palavra → o degrau da revisão; fails = palavra → erros.
      */
     public record Progress(boolean active, int gap, Map<String, Integer> learned, Map<String, Integer> fails) implements CustomPayload {
         public static final CustomPayload.Id<Progress> ID = Payloads.id("progress");

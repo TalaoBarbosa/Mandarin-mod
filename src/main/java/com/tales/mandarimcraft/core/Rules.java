@@ -14,7 +14,7 @@ import java.util.function.IntUnaryOperator;
  *
  * Errar sempre custa, mas com justiça: o que se pode perder é a pilha perguntada, que aparece na tela antes; a palavra
  * errada descansa em vez de voltar na hora (antes 工作台 vinha dez vezes seguidas em três minutos); entre duas perguntas
- * há um sossego; e o que a pessoa já tinha antes de ligar o mod não se perde.
+ * há um sossego; e palavra nova errada não leva o que a pessoa já carregava ao ligar o mod.
  */
 public final class Rules {
     private Rules() {}
@@ -53,9 +53,9 @@ public final class Rules {
      * que acabou de ouvir ainda na cabeça; depois da segunda seguida ele quase não acertava mais (3 de 20 nos registros).
      */
     static final int[] REST_MINUTES = {1, 3, 6, 10};
-    /** revisão: minutos até a próxima, conforme quantas seguidas ele acertou */
+    /** revisão: minutos até a próxima, conforme o degrau: cada acerto sobe um e cada erro desce um */
     static final int[] REVIEW_MINUTES = {10, 30, 120, 360};
-    /** a partir de quantas revisões seguidas a palavra conta como dominada (o dicionário mostra a estrela) */
+    /** neste degrau a palavra conta como dominada (o dicionário mostra a estrela) */
     public static final int MASTERED_STAGE = 3;
 
     /** passou este tempo de jogo com o mod ligado */
@@ -63,7 +63,7 @@ public final class Rules {
         p.playTicks += ticks;
         p.countTicks += ticks;
         if (!p.grace.isEmpty()) {   // arquivo antigo, que só guardava a palavra: protege o que ele tem dela agora
-            for (Stack s : inv) if (p.grace.contains(s.word)) p.own.computeIfAbsent(s.word, k -> new HashMap<>()).merge(s.item, s.count, Integer::sum);
+            protect(p, inv, p.grace);
             p.grace.clear();
         }
     }
@@ -96,10 +96,20 @@ public final class Rules {
     /** palavra nova: a pilha, menos o que ele já tinha; quantidade e revisão: 1/4 da pilha, para cima; ferramenta na revisão: nada (volta a ser nova) */
     private static int stake(Player p, Kind kind, Stack s, List<Stack> inv) {
         if (kind != Kind.NEW) return s.count < 2 ? 0 : (s.count + 3) / 4;
-        return Math.min(s.count, Math.max(0, total(inv, s.item) - p.own.getOrDefault(s.word, Map.of()).getOrDefault(s.item, 0)));
+        return Math.min(s.count, free(p, s.word, s.item, inv));
     }
 
-    private static int total(List<Stack> inv, String item) { int n = 0; for (Stack s : inv) if (s.item.equals(item)) n += s.count; return n; }
+    /**
+     * Quanto deste item não estava com ele quando o mod foi ligado. Conta pelo item e também pela palavra toda: o ouro bruto que
+     * já era dele e virou barra (as duas coisas são 金子) continua dele.
+     */
+    private static int free(Player p, String word, String item, List<Stack> inv) {
+        Map<String, Integer> own = p.own.getOrDefault(word, Map.of());
+        int same = -own.getOrDefault(item, 0), all = 0;
+        for (int n : own.values()) all -= n;
+        for (Stack s : inv) if (s.word.equals(word)) { all += s.count; if (s.item.equals(item)) same += s.count; }
+        return Math.max(0, Math.min(same, all));
+    }
 
     /** uma pilha de algo que ele já aprendeu, sorteada; nas primeiras vezes, de preferência um número pequeno */
     private static Ask quantity(Player p, List<Stack> inv, IntUnaryOperator random) {
@@ -175,13 +185,12 @@ public final class Rules {
         int streak = p.streak.merge(a.word, 1, Integer::sum), rest = REST_MINUTES[Math.min(streak, REST_MINUTES.length) - 1];
         p.rest.put(a.word, p.playTicks + rest * MINUTE);
         // ele pode ter gastado itens enquanto falava: o que já era dele continua fora do que se perde
-        int free = Math.max(0, total(inv, a.item) - p.own.getOrDefault(a.word, Map.of()).getOrDefault(a.item, 0));
-        return new Outcome(Math.min(a.stake, free), rest, a.stake == 0, false, false);
+        return new Outcome(Math.min(a.stake, free(p, a.word, a.item, inv)), rest, a.stake == 0, false, false);
     }
 
     private static void learn(Player p, String word) {
         p.learned.put(word, System.currentTimeMillis());
-        p.own.remove(word); p.streak.remove(word); p.rest.remove(word); p.review.remove(word);
+        p.streak.remove(word); p.rest.remove(word); p.review.remove(word);
         reviewOf(p, word);
     }
 
@@ -222,10 +231,13 @@ public final class Rules {
         return had;
     }
 
-    /** o que ele tem agora de palavras que não sabe não se perde: ao ligar o mod, ao continuar, ao sair do criativo */
+    /**
+     * Errar uma palavra nova não leva o que ele carrega agora: ao ligar o mod, ao continuar, ao sair do criativo. Vale também
+     * para as que ele já sabe, porque uma revisão errada pode fazer delas palavra nova outra vez.
+     */
     public static void protect(Player p, List<Stack> inv) {
         Set<String> words = new HashSet<>();
-        for (Stack s : inv) if (!p.learned.containsKey(s.word)) words.add(s.word);
+        for (Stack s : inv) words.add(s.word);
         protect(p, inv, words);
     }
 
@@ -240,7 +252,7 @@ public final class Rules {
 
     /**
      * Palavras que ele já sabe de outros mundos: entram como aprendidas, com a revisão já vencida, então aparecem como
-     * revisão (com a dica de volta) em vez de palavra nova. known = palavra → quantas revisões seguidas acertou.
+     * revisão (com a dica de volta) em vez de palavra nova. known = palavra → o degrau da revisão.
      * @return quantas entraram
      */
     public static int bring(Player p, Map<String, Integer> known) {
@@ -255,7 +267,7 @@ public final class Rules {
         return n;
     }
 
-    /** o que ele sabe deste mundo, para levar a outro: palavra → revisões seguidas certas */
+    /** o que ele sabe deste mundo, para levar a outro: palavra → o degrau da revisão */
     public static Map<String, Integer> known(Player p) {
         Map<String, Integer> out = new HashMap<>();
         for (String w : p.learned.keySet()) { Player.Review r = p.review.get(w); out.put(w, r == null ? 0 : r.stage); }

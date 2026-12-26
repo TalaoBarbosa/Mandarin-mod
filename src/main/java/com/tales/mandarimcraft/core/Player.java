@@ -13,7 +13,7 @@ import java.util.Set;
 public final class Player {
     /** revisão espaçada de uma palavra aprendida */
     public static final class Review {
-        public int stage = 0;      // quantas revisões seguidas acertou: decide o intervalo até a próxima
+        public int stage = 0;      // o degrau: cada revisão certa sobe um e cada errada desce um; decide o intervalo até a próxima
         public int level = 1;      // dica da próxima: 0 pinyin inteiro, 1 sem as marcas de tom, 2 nada
         public long due = 0;       // quando vem a próxima, em playTicks
     }
@@ -25,7 +25,7 @@ public final class Player {
     public Map<String, Integer> fails = new HashMap<>();          // palavra -> quantas vezes errou
     public Map<String, Integer> streak = new HashMap<>();         // palavra nova -> erros seguidos
     public Map<String, Long> rest = new HashMap<>();              // palavra nova que errou -> descansa até este playTicks
-    public Map<String, Map<String, Integer>> own = new HashMap<>(); // palavra nova -> item -> quantos já tinha: errar não tira esses
+    public Map<String, Map<String, Integer>> own = new HashMap<>(); // palavra -> item -> quantos já tinha: errar uma palavra nova não tira esses
     public Map<String, Integer> countLevel = new HashMap<>();     // palavra -> dica do "quantos você tem?": 0 tudo, 1 só o classificador, 2 nada
     public int countsRight = 0;                                   // quantas vezes acertou "quantos você tem?"
     public int itemsLost = 0;

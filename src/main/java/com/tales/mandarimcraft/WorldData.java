@@ -23,7 +23,7 @@ public final class WorldData {
     private final JsonFile<Map<String, Player>> worldFile;
     private final JsonFile<Map<String, Map<String, Integer>>> knownFile;
     private final Map<String, Player> players = new HashMap<>();
-    /** jogador → palavra → revisões seguidas certas */
+    /** jogador → palavra → o degrau da revisão */
     private final Map<String, Map<String, Integer>> known = new HashMap<>();
     /** o arquivo deste mundo estava estragado: true = veio a cópia anterior, false = nada se salvou, null = estava bom */
     public final Boolean recovered;

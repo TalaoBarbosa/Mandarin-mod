@@ -6,11 +6,14 @@ import com.google.gson.reflect.TypeToken;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 /**
  * Um arquivo JSON que não se perde se faltar luz no meio: grava num arquivo ao lado e só então troca, guardando a versão
@@ -52,10 +55,15 @@ public final class JsonFile<T> {
     public synchronized void save(T value) throws IOException {
         if (file.getParent() != null) Files.createDirectories(file.getParent());
         Path tmp = beside(".tmp");
-        try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) { GSON.toJson(value, type.getType(), w); }
-        // copia em vez de mover: em nenhum momento o arquivo deixa de existir. Um que não deu para ler não toma o lugar da cópia boa
+        try (FileChannel out = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            for (ByteBuffer b = StandardCharsets.UTF_8.encode(GSON.toJson(value, type.getType())); b.hasRemaining(); ) out.write(b);
+            out.force(true);   // sem isto o texto ainda passa segundos só na memória do sistema: se a luz caísse, sobravam arquivos vazios
+        }
+        // um arquivo que não deu para ler não toma o lugar da cópia boa
         if (Files.exists(file) && damage == null) Files.copy(file, old, StandardCopyOption.REPLACE_EXISTING);
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        // troca de uma vez só: em nenhum momento o arquivo deixa de existir
+        try { Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE); }
+        catch (AtomicMoveNotSupportedException e) { Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING); }
         damage = null;
     }
 }
