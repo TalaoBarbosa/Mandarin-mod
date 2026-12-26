@@ -49,6 +49,7 @@ final class Listening implements AutoCloseable {
     /** tempo já gasto; só a thread do jogo escreve */
     private volatile long used;
     private long lastTick = System.currentTimeMillis(), thinking;
+    private float loud;
 
     /** curves = uma linha nova a cada recomeço; done = chamado uma vez, na thread do jogo */
     Listening(Question question, Supplier<LiveCurve> curves, Consumer<Done> done) {
@@ -148,6 +149,7 @@ final class Listening implements AutoCloseable {
         if (trouble != null || mic.opening()) return trouble;
         if (!paused) used += passed;
         Recording r = take.rec;
+        loud = Math.max(r.level(), loud - 0.1f);
         boolean talking = r.speaking() && r.silentMs() < 700;
         if (timeUp) thinking += passed;
         else if (used >= total + (talking ? OVERTIME : 0)) timeUp = true;
@@ -161,7 +163,8 @@ final class Listening implements AutoCloseable {
     }
 
     LiveCurve.View view() { return take.curve.view(); }
-    float level() { return take.rec.level(); }
+    /** o volume: sobe na hora e desce devagar, para as gotas não piscarem */
+    float level() { return loud; }
     /** quanto falta: de 1 a 0, e em segundos */
     float left() { return Math.max(0, total - used) / (float) total; }
     int seconds() { return (int) ((Math.max(0, total - used) + 999) / 1000); }

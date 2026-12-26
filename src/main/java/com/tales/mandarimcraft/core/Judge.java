@@ -61,27 +61,29 @@ public final class Judge {
     /**
      * O que saiu de uma fala.
      * heard = a hipótese do reconhecedor que valeu; first = a 1ª opção dele, quando a que valeu foi outra (para o log);
-     * word = a palavra pedida (no treino livre, a que ele disse; null se nenhuma); note = a dica (TIP) ou o pedaço que ele disse (HALF).
+     * word = a palavra pedida (no treino livre, a que ele disse; null se nenhuma);
+     * said = o que ele disse, quando as sílabas são as certas: a palavra, um apelido dela ou a quantidade, com ou sem o nome;
+     * note = a dica (TIP) ou o pedaço que ele disse (HALF).
      */
-    public record Verdict(Outcome outcome, String heard, Word word, ToneCheck.Result tones, String note, String first) {
-        static Verdict silent(Word w) { return new Verdict(Outcome.SILENT, "", w, null, null, null); }
-        static Verdict wrong(String heard, Word w) { return new Verdict(Outcome.SYLLABLES, heard, w, null, null, null); }
-        static Verdict tip(String heard, Word w, String tip) { return new Verdict(Outcome.TIP, heard, w, null, tip, null); }
-        static Verdict half(String heard, Word w, String part) { return new Verdict(Outcome.HALF, heard, w, null, part, null); }
+    public record Verdict(Outcome outcome, String heard, Word word, Word.Form said, ToneCheck.Result tones, String note, String first) {
+        static Verdict silent(Word w) { return new Verdict(Outcome.SILENT, "", w, null, null, null, null); }
+        static Verdict wrong(String heard, Word w) { return new Verdict(Outcome.SYLLABLES, heard, w, null, null, null, null); }
+        static Verdict tip(String heard, Word w, String tip) { return new Verdict(Outcome.TIP, heard, w, null, null, tip, null); }
+        static Verdict half(String heard, Word w, String part) { return new Verdict(Outcome.HALF, heard, w, null, null, part, null); }
         /**
          * as sílabas são as da palavra; passa se os tons também. Se a palavra tem tom para conferir e não deu para medir a
          * voz em nenhuma sílaba, não passa: aceitar seria dar de graça.
          */
-        static Verdict said(String heard, String first, Word w, ToneCheck.Result tones) {
+        static Verdict said(String heard, String first, Word w, Word.Form said, ToneCheck.Result tones) {
             boolean blind = tones.checked() > 0 && tones.measured() == 0;
-            return new Verdict(blind ? Outcome.UNMEASURED : tones.ok() ? Outcome.PASS : Outcome.TONES, heard, w, tones, null, first);
+            return new Verdict(blind ? Outcome.UNMEASURED : tones.ok() ? Outcome.PASS : Outcome.TONES, heard, w, said, tones, null, first);
         }
-        public static Verdict failed(Word w) { return new Verdict(Outcome.ERROR, "", w, null, null, null); }
+        public static Verdict failed(Word w) { return new Verdict(Outcome.ERROR, "", w, null, null, null, null); }
 
         /** o mesmo resultado, só que no limite */
-        Verdict close() { return new Verdict(Outcome.CLOSE, heard, word, tones, note, first); }
+        Verdict close() { return new Verdict(Outcome.CLOSE, heard, word, said, tones, note, first); }
         /** o mesmo som, que não chega a ser resposta */
-        Verdict unclear() { return new Verdict(Outcome.UNCLEAR, heard, word, null, null, null); }
+        Verdict unclear() { return new Verdict(Outcome.UNCLEAR, heard, word, null, null, null, null); }
 
         public boolean pass() { return outcome == Outcome.PASS; }
         /** disse a palavra pedida, inteira (os tons podem estar errados) */
@@ -107,7 +109,7 @@ public final class Judge {
             if (part != null) return Verdict.half(h.joined(), target, part);
             List<Pinyin.Syl> syls = Pinyin.parse(m.form().py());
             int[] exp = Pinyin.expected(m.form().zh(), syls);
-            return said(target, h.joined(), h == hs.get(0) ? null : top, eachTime(f, h.pieces(), m.form().recJoined(), (v, ps) -> {
+            return said(target, h.joined(), h == hs.get(0) ? null : top, m.form(), eachTime(f, h.pieces(), m.form().recJoined(), (v, ps) -> {
                 Where w = where(m.form(), ps);
                 return w == null ? check(v, track.rms, -1, -1, null, syls, exp, tol) : check(v, track.rms, w.from, w.to, w.secs, syls, exp, tol);
             }));
@@ -242,9 +244,9 @@ public final class Judge {
         return s.cost() <= CLEAN;
     }
 
-    private static Verdict said(Word w, String heard, String first, ToneCheck.Result tones) {
+    private static Verdict said(Word w, String heard, String first, Word.Form form, ToneCheck.Result tones) {
         // quase sem voz no trecho: foi ruído que o reconhecedor (que espera a palavra) tomou por ela
-        return tones.voiced() < MIN_VOICED ? Verdict.wrong("", w) : Verdict.said(heard, first, w, tones);
+        return tones.voiced() < MIN_VOICED ? Verdict.wrong("", w) : Verdict.said(heard, first, w, form, tones);
     }
 
     /**
@@ -273,7 +275,7 @@ public final class Judge {
         List<Pinyin.Syl> syls = Pinyin.parse(py);
         int[] exp = Counting.expected(zh, syls, Counting.syllables(n));
         double[] f = Pitch.clean(track);
-        return said(w, heard, null, eachTime(f, h.pieces(), s.joined(), (v, all) -> {
+        return said(w, heard, null, new Word.Form(zh, py), eachTime(f, h.pieces(), s.joined(), (v, all) -> {
             int[] sp = SpeechEngine.span(all, s.joined());
             if (sp == null) return check(v, track.rms, -1, -1, null, syls, exp, tol);
             List<Piece> ps = all.subList(sp[0], sp[1]);

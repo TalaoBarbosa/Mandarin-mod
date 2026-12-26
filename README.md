@@ -2,7 +2,7 @@
 
 Mod de Minecraft (Java 1.21.1, Fabric) para aprender chinês jogando: **quando um item novo entra no inventário, você tem alguns segundos para dizer o nome dele em mandarim, com os tons certos.** Acertou, fica com o item. Errou, perde, ouve a pronúncia e tenta de novo quando pegar outro.
 
-- **Você vê o tom enquanto fala.** A linha da sua voz aparece na hora, por cima do desenho do tom pedido: dá para ver se está subindo, reta ou caindo. No fim ela ganha a cor do resultado (verde = certo, amarelo = por pouco, vermelho = errado) e, embaixo, o que fazer de diferente.
+- **Você vê o tom enquanto fala.** A pergunta é uma folha de caderno de caligrafia: o tom pedido é um traço vermelho claro, e a sua voz é a tinta que passa por cima dele na hora, subindo, reta ou caindo. No fim ela ganha a cor do resultado (verde = certo, amarelo = por pouco, vermelho = errado, com falhas no traço), a folha leva o carimbo do professor (对 certo, 再 de novo, 错 errado) e um bilhete embaixo diz o que fazer de diferente.
 - **Não precisa calibrar nada.** O juiz dos tons aprendeu com 217 pessoas falando chinês. Vale a forma da linha em cada sílaba e a altura de uma sílaba em relação à outra. Falar grosso, fino, alto ou baixo não muda o resultado, nem variar a voz mais ou menos que os outros.
 - **Funciona sem internet:** o reconhecimento de voz (Vosk, modelo chinês) roda no seu computador, e o áudio não sai dele.
 - 115 palavras curtas do dia a dia (木头, 石头, 铁, 钻石, 面包, 剑…), não os nomes oficiais compridos (橡木原木), com pronúncia gravada por nativos.
@@ -22,9 +22,9 @@ Entre num mundo e clique em **[Ligar neste mundo]** no chat (ou `/mandarim comec
 
 **Palavra nova.** Ela aparece com 汉字 e pinyin com os tons, o mod toca a pronúncia e depois ouve você. Enquanto você não acertar, o pinyin continua lá, não importa quantas vezes errar.
 
-**Quando erra.** Você tem mais uma chance na hora, com a dica do que faltou no tom. Se errar de novo, perde a pilha que estava em jogo (o quadro mostra quantos itens são), e a palavra descansa alguns minutos antes de voltar. Uma vez por pergunta, não conta como erro: tom que ficou bem no limite, só metade da palavra, ou voz baixa demais para medir. Problema do mod ou do microfone nunca conta.
+**Quando erra.** Você tem mais uma chance na hora, com a dica do que faltou no tom. Se errar de novo, perde a pilha que estava em jogo (a folha mostra quantos itens são), e a palavra descansa alguns minutos antes de voltar. Uma vez por pergunta, não conta como erro: tom que ficou bem no limite, só metade da palavra, ou voz baixa demais para medir. Problema do mod ou do microfone nunca conta.
 
-Pode pensar em voz alta: um "hm…" antes da palavra não atrapalha, nem uma pausa entre as sílabas. Percebeu que errou? Diga de novo na mesma hora: vale a vez que saiu certa. Mas só uma vez: ir testando os quatro tons em fila não conta. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar. (Só cuidado quando a palavra tem uma sílaba: um "ah…" sozinho pode soar como outra delas, e aí conta.)
+Pode pensar em voz alta: um "hm…" antes da palavra não atrapalha, nem uma pausa entre as sílabas. Percebeu que errou? Diga de novo na mesma hora: vale a vez que saiu certa. Só não adianta ir testando os tons em fila: de três vezes em diante, duas têm que sair certas. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar. (Só cuidado quando a palavra tem uma sílaba: um "ah…" sozinho pode soar como outra delas, e aí conta.)
 
 **O que não se perde.** O que estava com você (não em baús) ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Também vira pergunta, mas errar a palavra nova não tira nada. Depois que você aprende a palavra, esses itens entram na revisão e no "quantos você tem?" como os outros: errou, perde ¼ da pilha. O que muda de nome (balde que você encheu, bife que assou) conta como item novo.
 
@@ -87,7 +87,7 @@ Voz reta, sem tom nenhum, quase nunca passa. Os testes do projeto repetem uma pa
 
 O GitHub Actions testa (Linux e Windows) e monta a cada envio, e publica em Releases o que entra no `main`. No seu computador, com Java 21: ponha o [`vosk-model-small-cn-0.22.zip`](https://alphacephei.com/vosk/models) em `src/main/resources/mandarimcraft/model.zip` e rode `./gradlew build` (no Windows, `gradlew.bat build`). Use o wrapper: com outra versão do Gradle o `.jar` pode sair vazio.
 
-Os números do juiz dos tons (`tons.txt`) saem de `ferramentas/tons/treina.py`; o começo do arquivo explica como ele pensa.
+Os números do juiz dos tons (`tons.txt`) saem de `ferramentas/tons/treina.py`; o começo do arquivo explica como ele pensa. As figuras da folha da pergunta saem de `ferramentas/folha/figuras.py`, e um pacote de texturas pode trocá-las (`textures/gui/sprites/caderno`).
 
 O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 

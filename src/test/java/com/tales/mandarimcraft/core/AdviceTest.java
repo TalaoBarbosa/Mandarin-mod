@@ -89,7 +89,7 @@ class AdviceTest {
         Question q = Question.word(LEX, LEX.get("mutou"));
         for (Outcome o : Outcome.values()) {
             ToneCheck.Result r = res(sil("mu4", Grade.BAD, "não caiu", 1, 0, 25));
-            assertFalse(Advice.of(LEX, q, new Verdict(o, "木", q.word, r, "木", null)).isEmpty(), o.name());
+            assertFalse(Advice.of(LEX, q, new Verdict(o, "木", q.word, null, r, "木", null)).isEmpty(), o.name());
         }
     }
 }

@@ -4,10 +4,8 @@ import com.tales.mandarimcraft.Vocab;
 import com.tales.mandarimcraft.core.Advice;
 import com.tales.mandarimcraft.core.Judge.Outcome;
 import com.tales.mandarimcraft.core.Judge.Verdict;
-import com.tales.mandarimcraft.core.LiveCurve;
 import com.tales.mandarimcraft.core.Pinyin;
 import com.tales.mandarimcraft.core.Question;
-import com.tales.mandarimcraft.core.ToneArt;
 import com.tales.mandarimcraft.core.Word;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -15,7 +13,6 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
@@ -25,7 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * O treino: a mesma escuta da pergunta, com as caixas maiores e sem nada em jogo. Dá para ouvir a pronúncia, falar quantas
+ * O treino: a mesma folha da pergunta, com a pauta maior e sem nada em jogo. Dá para ouvir a pronúncia, falar quantas
  * vezes quiser e ouvir a própria voz seguida da certa. Abre com o botão direito numa palavra do dicionário ou com
  * /hanyu treinar. Enquanto ele está aberto nenhuma pergunta começa.
  */
@@ -77,16 +74,20 @@ public final class TreinoScreen extends Screen {
     private Quadro blank() {
         Quadro n = new Quadro();
         Word w = word();
-        n.syls = List.of();
-        if (w == null) n.pt = "Diga qualquer palavra do dicionário";
+        n.least = 200;
+        if (w == null) { n.pt = "treino livre"; n.cover = "Qualquer palavra do dicionário"; }
         else describe(n, w);
-        n.status = Speech.ready() ? "Aperte espaço e fale" : Speech.status() + "…";
+        idle(n);
         return n;
     }
 
-    private static void describe(Quadro n, Word w) {
-        n.icon = Vocab.icon(w); n.zh = w.zh; n.py = Text.literal(w.pretty()); n.pt = w.pt;
-        n.moulds(w.zh, w.py);
+    private static void describe(Quadro n, Word w) { n.icon = Vocab.icon(w); n.pt = w.pt; n.cover = ""; n.columns(w.zh, w.py); }
+
+    /** a linha de baixo enquanto não está ouvindo; um erro ao carregar pode ser comprido, e vai no bilhete */
+    private static void idle(Quadro n) {
+        n.trouble = Speech.failed();
+        n.title = Text.literal(Speech.ready() ? "Aperte espaço e fale" : n.trouble ? "O reconhecimento não carregou" : Speech.status() + "…");
+        if (n.trouble) n.lines = List.of(Text.literal(Speech.status()));
     }
 
     private void go(int step) {
@@ -105,8 +106,8 @@ public final class TreinoScreen extends Screen {
         Som.stop();
         Quadro n = blank();
         Question question = word() == null ? Question.any(Vocab.lexicon()) : Question.word(Vocab.lexicon(), word());
-        listening = new Listening(question, () -> n.syls.isEmpty() ? LiveCurve.free(3) : LiveCurve.overMoulds(n.syls, n.tones), d -> done(question, d));
-        n.live = listening;
+        listening = new Listening(question, () -> n.curve(3), d -> done(question, d));
+        n.live = listening; n.title = Text.literal("Fale agora");
         q = n;
     }
 
@@ -114,23 +115,19 @@ public final class TreinoScreen extends Screen {
         listening = null;
         Verdict v = d.verdict();
         Quadro n = blank();
-        n.status = ""; n.drawn = d.drawn();
         if (d.mute()) { trouble("O microfone só mandou silêncio: ele está mudo, ou bloqueado para o Minecraft no sistema?"); return; }
         mine = d.audio();
+        n.heard(d, Advice.of(Vocab.lexicon(), question, v));
         if (word() == null && v.word() != null) describe(n, v.word());
-        if (v.syllablesOk()) {
-            Progresso.judged(v.tones());
-            n.result = v.tones(); n.py = Quadro.colored(v.word().py, n.result);
-        }
+        if (v.syllablesOk()) { Progresso.judged(v.tones()); n.judged(v, "Também", v.word().zh, v.word().py); }
         boolean other = v.outcome() == Outcome.SYLLABLES && word() != null;   // ouviu, e era outra palavra; o resto (não ouviu, só metade…) não é erro
-        n.color = v.pass() ? Hud.GREEN : other ? Hud.RED : Hud.YELLOW;
-        n.title = Text.literal(v.pass() ? "✓ Certo!" : v.syllablesOk() ? "Quase: a palavra é essa, o tom não" : other ? "Não foi essa" : "De novo:");
-        n.advice(Advice.of(Vocab.lexicon(), question, v));
+        n.seal = v.pass() ? Quadro.Seal.RIGHT : other ? Quadro.Seal.WRONG : Quadro.Seal.AGAIN;
+        n.title = Text.literal(v.pass() ? "Certo!" : v.syllablesOk() ? "Quase: a palavra é essa, o tom não" : other ? "Não foi essa" : "De novo");
         q = n;
         if (v.pass()) Som.effect(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.2f, 0.5f);
     }
 
-    private void trouble(String why) { stop(); q.color = Hud.RED; q.status = ""; q.lines = List.of(Text.literal(why)); }
+    private void trouble(String why) { stop(); q = blank(); q.trouble = true; q.title = Text.literal("Não consegui ouvir"); q.lines = List.of(Text.literal(why)); }
 
     private void stop() {
         if (listening != null) { listening.close(); listening = null; q = blank(); }
@@ -141,7 +138,7 @@ public final class TreinoScreen extends Screen {
         if (listening != null) {
             String why = listening.tick(client.isPaused());
             if (why != null) trouble(why);
-        } else if (!q.status.isEmpty()) q.status = Speech.ready() ? "Aperte espaço e fale" : Speech.status() + "…";
+        } else if (q.seal == Quadro.Seal.NONE && !q.trouble) idle(q);
         compare.active = mine != null && listening == null && !q.zh.isEmpty();
         speak.active = listening == null && Speech.ready();
     }
@@ -165,30 +162,12 @@ public final class TreinoScreen extends Screen {
 
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
-        int n = q.boxes(), room = Math.min(width - 24, 340), bh = height < 260 ? 48 : 64;
-        int bw = n == 0 ? Math.min(room, 220) : Math.min(90, (room + 5) / n - 5), boxes = ToneArt.total(n, bw);
-        int h = 12 + 26 + bh + 14 + 33, w = Math.max(room, boxes) + 16, x = (width - w) / 2, y = Math.max(20, (height - 56 - h) / 2 + 6), cx = width / 2;
+        int cx = width / 2, n = Math.max(1, q.syls.size());
         String count = words.size() > 1 ? " · " + (at + 1) + " de " + words.size() : "";
-        Hud.center(ctx, textRenderer, Text.literal("Treino: nada em jogo" + count), cx, 6, Hud.GRAY);
-        Hud.panel(ctx, x, y, w, h + 8, q.color, 0xD0100010);
-        y += 6;
-        Hud.center(ctx, textRenderer, q.title.getString().isEmpty() ? tones() : q.title, cx, y, q.color == Hud.GRAY ? Hud.DARK : q.color);
-        y += 13;
-        if (q.zh.isEmpty()) Hud.center(ctx, textRenderer, Text.literal(q.pt), cx, y + 5, Hud.WHITE);
-        else {
-            Text zh = Hud.kai(q.zh, Hud.KAI_BIG), pt = Text.literal(q.pt).formatted(Formatting.GRAY);
-            int zw = textRenderer.getWidth(zh), pw = textRenderer.getWidth(q.py), all = 22 + zw + 6 + pw + 10 + textRenderer.getWidth(pt), tx = cx - Math.min(all, w - 12) / 2;
-            ctx.drawItem(q.icon, tx, y + 1); tx += 22;
-            ctx.drawTextWithShadow(textRenderer, zh, tx, y, Hud.WHITE); tx += zw + 6;
-            ctx.drawTextWithShadow(textRenderer, q.py, tx, y + 5, Hud.GOLD); tx += pw + 10;
-            ctx.drawTextWithShadow(textRenderer, pt, tx, y + 5, Hud.GRAY);
-        }
-        y += 25;
-        Hud.tones(ctx, textRenderer, q, cx - boxes / 2, y, bw, bh, true);
-        y += bh + 14;
-        if (listening != null) Hud.status(ctx, textRenderer, q, cx - 91, y, 182);
-        else if (!q.status.isEmpty()) Hud.center(ctx, textRenderer, Text.literal(q.status), cx, y + 4, Hud.WHITE);
-        else for (OrderedText t : Hud.wrap(textRenderer, q.lines, w - 16, 3)) { ctx.drawTextWithShadow(textRenderer, t, cx - textRenderer.getWidth(t) / 2, y, Hud.WHITE); y += 11; }
+        Hud.center(ctx, textRenderer, Text.literal("Treino: nada em jogo" + count), cx, 6, Hud.WHITE);
+        Hud.center(ctx, textRenderer, tones(), cx, 17, Hud.WHITE);
+        Folha.Sheet s = Folha.full(ctx, q, new Folha.Size(Math.min(80, (width - 120) / n), height < 260 ? 44 : 60), 0);
+        s.paint(cx - s.w() / 2, 30);
         if (Desafio.waiting() != null) Hud.center(ctx, textRenderer, Text.literal("Uma pergunta espera você fechar o treino."), cx, height - 60, Hud.YELLOW);
     }
 

@@ -146,7 +146,7 @@ class ToneCheckTest {
     @Test void semVozParaMedirNaoEhAcerto() {
         ToneCheck.Result r = run("ma1", silaba(135, 3, 0, 0));
         assertEquals(1, r.checked()); assertEquals(0, r.measured()); assertTrue(r.syls().get(0).unmeasured());
-        assertFalse(Judge.Verdict.said("妈", null, null, r).pass(), "sílaba sem medida não pode passar de graça");
+        assertFalse(Judge.Verdict.said("妈", null, null, null, r).pass(), "sílaba sem medida não pode passar de graça");
     }
 
     @Test void moldesParaDesenhar() {

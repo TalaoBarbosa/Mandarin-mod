@@ -180,9 +180,7 @@ public final class AjustesScreen extends Screen {
         String msg = Desafio.busy() ? "Uma pergunta está usando o microfone." : error != null ? error : mic == null || mic.opening() ? "Abrindo o microfone…"
                 : rec.speaking() ? "Ouvindo você. Ao lado, a linha da sua voz." : "Fale algo: a barra tem que mexer.";
         for (OrderedText t : Hud.wrap(textRenderer, List.of(Text.literal(msg)), left, 2)) { ctx.drawTextWithShadow(textRenderer, t, x, y + 10, error != null ? Hud.RED : Hud.GRAY); y += 10; }
-        Quadro q = new Quadro();
-        q.syls = List.of(); q.drawn = curve.view();
-        Hud.tones(ctx, textRenderer, q, x + W - bw, top + ROW, bw, TEST - 4, false);
+        Folha.voice(ctx, curve.view(), x + W - bw, top + ROW, bw, TEST - 2);
     }
 
     @Override public void removed() { ClientConfig.get().save(); flush(); closeMic(); }

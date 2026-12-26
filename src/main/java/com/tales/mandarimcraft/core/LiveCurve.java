@@ -148,9 +148,9 @@ public final class LiveCurve {
 
     /** sem molde a altura de partida é só um chute: se a voz passar da borda da caixa, a linha inteira anda junto (e encolhe, se nem assim couber) */
     private static void fit(List<Stroke> strokes) {
-        float lo = 0, hi = 0, room = ToneArt.RANGE_FREE;
+        float lo = 0, hi = 0;
         for (Stroke s : strokes) for (float y : s.y) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
-        float k = Math.min(1, 2 * room / Math.max(1, hi - lo)), up = Math.max(0, -room - lo * k) - Math.max(0, hi * k - room);
+        float k = Math.min(1, (ToneArt.HIGHEST_FREE - ToneArt.LOWEST_FREE) / Math.max(1, hi - lo)), up = Math.max(0, ToneArt.LOWEST_FREE - lo * k) - Math.max(0, hi * k - ToneArt.HIGHEST_FREE);
         if (k == 1 && up == 0) return;
         for (Stroke s : strokes) for (int i = 0; i < s.y.length; i++) s.y[i] = s.y[i] * k + up;
     }

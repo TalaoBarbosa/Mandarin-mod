@@ -47,6 +47,7 @@ class VocabularioTest {
                 for (Word.Form f : fs) f.zh().codePoints().filter(c -> !font.canDisplay(c)).forEach(falta::appendCodePoint);
             }
             for (int n = 1; n <= 64; n++) (Counting.zhCount(n)).codePoints().filter(c -> !font.canDisplay(c)).forEach(falta::appendCodePoint);
+            "对再错".codePoints().filter(c -> !font.canDisplay(c)).forEach(falta::appendCodePoint);   // os carimbos da folha
             assertEquals("", falta.toString());
         }
     }

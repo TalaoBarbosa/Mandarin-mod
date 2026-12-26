@@ -64,7 +64,7 @@ class LiveCurveTest {
     @Test void linhaUnicaNaoEntregaNada() {
         LiveCurve c = LiveCurve.free(2);
         assertFalse(c.moulds());
-        // começa sempre no meio, seja qual for o tom; as pausas compridas encolhem
+        // começa sempre na mesma altura, seja qual for o tom; as pausas compridas encolhem
         LiveCurve.View v = fim(fala(c, voz(silencio(40), silaba(200, 28, 4, 4, 4), silencio(90), silaba(200, 28, -4, -4, -4), silencio(30))));
         assertEquals(1, v.boxes().size()); assertEquals(2, v.boxes().get(0).size());
         LiveCurve.Stroke a = v.boxes().get(0).get(0), b = v.boxes().get(0).get(1);
@@ -77,7 +77,7 @@ class LiveCurveTest {
         for (double[] v : new double[][]{{0, -9, -17}, {0, 9, 17}, {0, 14, -14, 0}}) {
             LiveCurve.View fim = fim(fala(LiveCurve.free(2), voz(silencio(40), silaba(200, 60, v), silencio(30))));
             float lo = 99, hi = -99; for (LiveCurve.Stroke s : fim.boxes().get(0)) for (float y : s.y()) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
-            assertTrue(lo >= -ToneArt.RANGE_FREE - 0.01 && hi <= ToneArt.RANGE_FREE + 0.01, "de " + lo + " a " + hi);
+            assertTrue(lo >= ToneArt.LOWEST_FREE - 0.01 && hi <= ToneArt.HIGHEST_FREE + 0.01, "de " + lo + " a " + hi);
             double menor = 99, maior = -99; for (double x : v) { menor = Math.min(menor, x); maior = Math.max(maior, x); }
             assertEquals(Math.min(26, maior - menor), hi - lo, 2.5, "a variação continua a mesma enquanto couber");
         }

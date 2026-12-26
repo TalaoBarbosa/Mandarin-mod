@@ -5,8 +5,6 @@ import com.tales.mandarimcraft.core.Advice;
 import com.tales.mandarimcraft.core.Counting;
 import com.tales.mandarimcraft.core.Judge.Outcome;
 import com.tales.mandarimcraft.core.Judge.Verdict;
-import com.tales.mandarimcraft.core.LiveCurve;
-import com.tales.mandarimcraft.core.Pinyin;
 import com.tales.mandarimcraft.core.Question;
 import com.tales.mandarimcraft.core.Word;
 import com.tales.mandarimcraft.net.Payloads;
@@ -19,13 +17,11 @@ import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * Uma pergunta do servidor, do começo ao fim: espera um momento calmo, toca a pronúncia se a palavra é nova, ouve, mostra
@@ -142,7 +138,7 @@ public final class Desafio {
         if (pending != null && pending.id() == c.id()) { pending = null; waiting = null; }
         if (cur == null || cur.c.id() != c.id()) return;
         Quadro q = new Quadro();
-        q.icon = panel.icon; q.title = Text.literal("Cancelado, sem perder nada");
+        q.icon = panel.icon.copyWithCount(1); q.title = Text.literal("Cancelado, sem perder nada");
         q.lines = List.of(Text.literal(c.gone() ? "O item saiu do inventário." : "Esta pergunta não vale mais."));
         close();
         finish(q, 3000);
@@ -199,9 +195,7 @@ public final class Desafio {
         if (Speech.failed()) { broken("O reconhecimento de voz não carregou", Speech.status()); return; }
         // palavra nova: primeiro ouve. Nos registros dele, logo depois de ouvir a pronúncia os tons saíam certos quase duas vezes mais
         if (cur.c.kind() == Payloads.NEW && cfg().hearFirst && cur.hint().equals("pinyin")) {
-            Quadro q = asked(Text.literal("Palavra nova:"));
-            q.status = "♪ Escute a pronúncia…";
-            show(q, St.HEAR, 400);
+            show(asked("Palavra nova: escute ♪"), St.HEAR, 400);
             Som.word(w.key);
         } else listen();
     }
@@ -220,41 +214,39 @@ public final class Desafio {
         // na primeira vez, o lembrete do outro dia só vem se os tons já estão à mostra
         String last = r.hint().equals("pinyin") && !r.count() ? REMIND.get(r.word.key) : null;
         boolean again = r.attempt > 1 || !r.free;
-        Quadro q = asked(again ? r.remind.isEmpty() ? Text.literal("Mais uma vez:") : orders("De novo! ", r.remind) : last != null ? orders("Lembre! ", last) : title(r));
-        Supplier<LiveCurve> curve = q.syls != null && !q.syls.isEmpty() ? () -> LiveCurve.overMoulds(q.syls, q.tones) : () -> LiveCurve.free(r.question.syllables);
-        listening = new Listening(r.question, curve, Desafio::onDone);
+        Quadro q = asked(again ? "De novo! Fale agora" : order(r));
+        String remind = again ? r.remind : last == null ? "" : "Lembre! " + last;
+        if (!remind.isEmpty()) q.lines = List.of(Text.literal(remind));
+        listening = new Listening(r.question, () -> q.curve(r.question.syllables), Desafio::onDone);
         q.live = listening;
         show(q, St.LISTEN, 0);
     }
 
-    private static Text title(Round r) {
-        String hint = cfg().hint.equals("auto") ? r.hint() : "";
-        if (r.count()) return Text.literal(hint.equals("nenhuma") ? "Quantos você tem? De cabeça!" : hint.equals("sem-tom") ? "Quantos você tem? O número é com você:" : "Quantos você tem? Diga em chinês:");
-        if (r.review()) return Text.literal(hint.equals("nenhuma") ? "Revisão, de cabeça:" : hint.equals("sem-tom") ? "Revisão: lembre dos tons" : "Revisão: diga em chinês");
-        return Text.literal("Diga em chinês:");
+    /** o que ele tem que fazer, na primeira vez. Como todo título, cabe ao lado do 汉字 na tira (Folha.SAY); o resto da pergunta está no que tapa a resposta */
+    private static String order(Round r) {
+        return switch (r.hint()) {
+            case "nenhuma" -> "Fale agora";
+            case "sem-tom" -> r.count() ? "Fale agora, com os tons" : "Revisão: diga os tons";
+            default -> r.count() ? "Quantos? Fale agora" : r.review() ? "Revisão: fale agora" : "Fale agora";
+        };
     }
 
-    private static Text orders(String head, String remind) { return Text.literal(head).append(Text.literal(remind).formatted(Formatting.YELLOW)); }
-
     /** a pergunta na tela, com o que o nível da dica deixa ver */
-    private static Quadro asked(Text title) {
+    private static Quadro asked(String title) {
         Round r = cur;
         Quadro q = new Quadro();
-        q.title = title; q.pt = r.pt();
+        q.title = Text.literal(title); q.pt = r.pt();
         // na quantidade o ícone leva o número da pilha, como no inventário
         q.icon = new ItemStack(Registries.ITEM.get(Identifier.of(r.c.item())), r.count() ? r.c.count() : 1);
         stake(q, r);
-        q.syls = List.of();
         switch (r.hint()) {
-            case "pinyin" -> {
-                q.zh = r.zh(); q.py = Text.literal(Pinyin.pretty(r.py()));
-                if (!r.count()) q.moulds(r.zh(), r.py());   // na quantidade ele pode dizer com ou sem o nome: uma linha só
-            }
-            case "hanzi" -> q.zh = r.zh();
-            case "sem-tom" -> { Word.Form f = r.count() ? r.word.mw.get(0) : r.word.forms.get(0); q.zh = f.zh(); q.py = Text.literal(Pinyin.noTones(f.py())); }
-            default -> {}
+            // na quantidade ele pode dizer com ou sem o nome: uma linha só, em vez de uma coluna por sílaba
+            case "pinyin" -> { if (r.count()) q.write(r.zh(), r.py()); else q.columns(r.zh(), r.py()); }
+            case "hanzi" -> q.write(r.zh(), "");
+            case "sem-tom" -> { Word.Form f = r.count() ? r.word.mw.get(0) : r.word.forms.get(0); q.write(f.zh(), f.py()); q.toneless = true; if (r.count()) q.cover = "Quantos você tem?"; }
+            default -> q.cover = r.count() ? "Quantos você tem?" : r.review() ? "Revisão, de cabeça" : "Como se diz?";
         }
-        if (!cfg().live && q.syls.isEmpty()) q.syls = null;
+        q.least = r.count() ? 188 : q.syls.isEmpty() ? 150 : 0;
         return q;
     }
 
@@ -282,28 +274,26 @@ public final class Desafio {
     /** ainda tem chance: mostra o que saiu e volta a ouvir; free = esta não contou */
     private static void again(Listening.Done d, boolean free, long ms) {
         Verdict v = d.verdict();
-        Quadro q = asked(Text.empty());
-        q.color = Hud.YELLOW;
-        q.title = Text.literal(switch (v.outcome()) {
-            case TONES -> "Quase! O tom ainda não:";
-            case CLOSE -> free ? "Foi por pouco! Esta não contou" : "Foi por pouco!";
+        Quadro q = asked(switch (v.outcome()) {
+            case TONES -> "Quase! O tom ainda não";
+            case CLOSE -> free ? "Por pouco! Não contou" : "Foi por pouco!";
             case UNMEASURED, TIP, HALF -> free ? "Quase! Esta não contou" : "Quase!";
-            case SILENT -> "Mais uma chance:";   // a linha embaixo diz que não ouviu nada
+            case SILENT -> "Mais uma chance";   // o bilhete diz que não ouviu nada
             case ERROR -> "Esta não contou";
             case UNCLEAR -> free ? "Esta não contou" : "Não entendi";
             default -> "Não foi essa";
         });
-        outcome(q, d);
-        if (v.syllablesOk() || v.outcome() == Outcome.TIP) answer(q, v);   // já disse a palavra: mostra como ela é
+        q.seal = Quadro.Seal.AGAIN;
+        outcome(q, d, v.syllablesOk() || v.outcome() == Outcome.TIP);   // já disse a palavra: mostra como ela é
         if (v.syllablesOk() && !cur.count()) { say = cur.word.key; sayAt = now() + 300; }
         listening = null;
         show(q, St.RETRY, ms);
     }
 
     private static void right(Listening.Done d) {
-        Quadro q = asked(Text.literal(cur.review() ? "✓ Lembrou!" : "✓ Acertou!"));
-        q.color = Hud.GREEN; q.stakeLabel = ""; q.stake = 0;
-        outcome(q, d); answer(q, d.verdict());
+        Quadro q = asked(cur.review() ? "Lembrou!" : "Acertou!");
+        q.seal = Quadro.Seal.RIGHT; q.stakeLabel = ""; q.stake = 0;
+        outcome(q, d, true);
         REMIND.remove(cur.word.key);
         send(Payloads.RIGHT);
         finish(q, 3500);
@@ -311,13 +301,13 @@ public final class Desafio {
     }
 
     private static void wrong(Listening.Done d) {
-        Quadro q = asked(Text.literal("✗ Não foi dessa vez"));
-        q.color = Hud.RED;
+        Quadro q = asked("Não foi dessa vez");
+        q.seal = Quadro.Seal.WRONG;
         // os que já eram dele ficam: se gastou alguns enquanto falava, o servidor tira só o que passa deles
         int mine = cur.c.kind() == Payloads.NEW ? cur.c.count() - cur.c.stake() : 0;
         q.stake = Math.max(0, Math.min(cur.c.stake(), held(q.icon.getItem()) - mine));
         q.stakeLabel = q.stake > 0 ? "perdeu" : "";
-        outcome(q, d); answer(q, d.verdict());
+        outcome(q, d, true);
         Som.effect(SoundEvents.ENTITY_VILLAGER_NO, 1.0f, 0.7f);
         if (!cur.count()) { say = cur.word.key; sayAt = now() + 900; }
         send(Payloads.WRONG);
@@ -332,20 +322,18 @@ public final class Desafio {
         return me.getInventory().count(item) + (cursor.isOf(item) ? cursor.getCount() : 0);
     }
 
-    /** a linha que ele desenhou, a curva julgada e o que dizer */
-    private static void outcome(Quadro q, Listening.Done d) {
-        q.drawn = d.drawn();
-        if (d.verdict().syllablesOk()) q.result = d.verdict().tones();
-        q.advice(Advice.of(Vocab.lexicon(), cur.question, d.verdict()));
-        if (!cfg().live) q.syls = q.result == null ? null : q.syls == null ? List.of() : q.syls;   // a curva julgada aparece sempre
+    /** a linha que ele desenhou, ou a voz julgada, e o que dizer; answer = pode mostrar a resposta */
+    private static void outcome(Quadro q, Listening.Done d, boolean answer) {
+        Verdict v = d.verdict();
+        q.heard(d, Advice.of(Vocab.lexicon(), cur.question, v));
+        if (answer && q.syls.isEmpty()) { q.write(cur.zh(), cur.py()); q.toneless = false; q.cover = ""; }
+        if (v.syllablesOk()) q.judged(v, cur.count() ? "Inteiro" : "Também", cur.zh(), cur.py());
     }
-
-    private static void answer(Quadro q, Verdict v) { q.zh = cur.zh(); q.py = Quadro.colored(cur.py(), q.result); }
 
     /** microfone, modelo de voz ou erro do mod: nunca tira item; o servidor pausa */
     private static void broken(String what, String detail) {
         Quadro q = new Quadro();
-        q.color = Hud.RED; q.icon = new ItemStack(Items.BARRIER); q.title = Text.literal(what);
+        q.trouble = true; q.icon = new ItemStack(Items.BARRIER); q.title = Text.literal(what);
         q.lines = List.of(Text.literal(detail), Text.literal("Sem castigo: o mod ficou pausado."));
         send(Payloads.BROKEN);
         close();

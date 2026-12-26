@@ -3,10 +3,12 @@ package com.tales.mandarimcraft.core;
 import java.util.List;
 
 /**
- * O desenho dos tons: a caixinha de uma sílaba com o molde do tom e, por cima, a voz. Só pinta retângulos (Ink), então
- * é o mesmo no quadro do desafio, na faixa por cima das telas e nas imagens de conferência fora do jogo.
+ * O desenho dos tons, como num caderno de caligrafia chinês (描红): a pauta, o traço vermelho claro do tom pedido e, por
+ * cima dele, a voz em tinta. Só pinta retângulos (Ink), então é o mesmo na folha do desafio, na tira por cima das telas e
+ * nas imagens de conferência fora do jogo.
  *
- * A linha pontilhada do meio é a altura da fala; o que passa do alcance da caixa encosta na borda.
+ * Um traço é um retângulo em pé por coluna de pixels, que entra e sai fino, como o do pincel. A linha tracejada do meio é
+ * mais ou menos a altura da fala; o que passa do alcance da caixa encosta na borda.
  */
 public final class ToneArt {
     private ToneArt() {}
@@ -14,116 +16,120 @@ public final class ToneArt {
     /** pinta de (x1, y1) até antes de (x2, y2), em ARGB; é o DrawContext.fill do Minecraft */
     @FunctionalInterface public interface Ink { void fill(int x1, int y1, int x2, int y2, int argb); }
 
-    /** range = quantos semitons cabem para cima e para baixo do meio */
-    public record Box(int x, int y, int w, int h, int range) {}
+    /** o lugar de uma sílaba na pauta. middle = a altura (em semitons) da linha do meio, e range = quantos semitons cabem para cima e para baixo dela */
+    public record Box(int x, int y, int w, int h, double middle, double range) {}
 
-    /** a caixa de uma sílaba; e a caixa da linha única, em que a voz começa no meio e pode ir longe para os dois lados */
-    private static final int RANGE = 9;
-    static final int RANGE_FREE = 13;
+    /** os moldes vão mais fundo (3º tom) do que sobem: o meio da pauta fica um pouco abaixo da altura da fala */
+    private static final double MIDDLE = -0.6, RANGE = 8.3;
+    /** na linha única o 0 é a altura em que a voz começou. Ela cai mais longe do que sobe: um 4º tom e depois um neutro, por exemplo */
+    static final int LOWEST_FREE = -17, HIGHEST_FREE = 9;
 
-    public static final int LIVE = 0xFF55FFFF, MOULD = 0xFF8E8E8E;
-    private static final int BACK = 0xA0000000, EDGE = 0x38FFFFFF, EDGE_NOW = 0xB0FFFFFF, MIDDLE = 0x38FFFFFF, BAND = 0x30FFFFFF, HEAD = 0xFFFFFFFF;
-    /** folga entre a borda da caixa e o desenho */
-    private static final int IN = 3;
+    private static final int RULE = 0xFFDDAE90, GUIDE = 0xFFDD8A72;
+    /** as falhas do traço de uma sílaba que não saiu limpa: pinta tantas colunas e pula duas (0 = sem falhas). Assim o resultado não depende só da cor */
+    public static final int SOLID = 0, ROUGH = 8, BAD = 4;
+    private static final int GAP = 2;
 
-    /** semitons em relação à altura da fala → linha da caixa (em cima = agudo) */
+    // ------------------------------------------------------------ onde fica cada coisa
+
+    /** semitons → a linha de pixels do meio do traço (em cima = agudo) */
     private static int row(Box b, double st) {
-        double v = Math.max(-b.range, Math.min(b.range, st));
-        return b.y + IN + (int) Math.round((b.range - v) / (2.0 * b.range) * (b.h - 2 * IN - 1));
+        double v = Math.max(-1, Math.min(1, (st - b.middle) / b.range));
+        return (int) Math.floor(b.y + b.h / 2 - v * (b.h / 2 - margin(b)) + 0.5);
     }
-    private static int col(Box b, double t) { return b.x + IN + (int) Math.round(Math.max(0, Math.min(1, t)) * (b.w - 2 * IN - 1)); }
+    /** da borda até o meio do traço mais fundo. Na linha única sobra um fio de papel entre os dois: encostada na borda, uma voz que caiu parece um tom reto */
+    private static int margin(Box b) { return b.range <= RANGE || b.h < 20 ? 2 : b.h < 40 ? 4 : 5; }
+    /** folga entre a divisa e o traço */
+    private static int in(Box b) { return b.w > 40 ? 4 : 3; }
+    private static int col(Box b, double t) { return b.x + in(b) + (int) Math.round(Math.max(0, Math.min(1, t)) * (b.w - 2 * in(b))); }
+    private static int columns(Box b) { return b.w - 2 * in(b) + 1; }
 
-    /** a caixa vazia; now = é a sílaba que a pessoa está dizendo */
-    public static void box(Ink g, Box b, boolean now) {
-        g.fill(b.x, b.y, b.x + b.w, b.y + b.h, BACK);
-        int e = now ? EDGE_NOW : EDGE;
-        g.fill(b.x, b.y, b.x + b.w, b.y + 1, e); g.fill(b.x, b.y + b.h - 1, b.x + b.w, b.y + b.h, e);
-        g.fill(b.x, b.y + 1, b.x + 1, b.y + b.h - 1, e); g.fill(b.x + b.w - 1, b.y + 1, b.x + b.w, b.y + b.h - 1, e);
-        int mid = row(b, 0);
-        for (int x = b.x + IN; x < b.x + b.w - IN; x += 3) g.fill(x, mid, x + 1, mid + 1, MIDDLE);
-    }
-
-    /** o molde do tom: a curva dos nativos, com uma faixa clara em volta (não precisa acertar em cima da linha) */
-    public static void mould(Ink g, Box b, int tone, int pos) {
-        if (tone < 1 || tone > 4) return;   // livre ou neutro: qualquer jeito vale
-        int prev = -1;
-        for (int x = b.x + IN; x < b.x + b.w - IN; x++) {
-            int y = row(b, ToneCheck.shape(tone, pos, (x - b.x - IN) / (double) (b.w - 2 * IN - 1)));
-            if (prev < 0) prev = y;
-            int top = Math.min(prev, y), bottom = Math.max(prev, y) + 1;
-            g.fill(x, Math.max(b.y + 1, top - 3), x + 1, Math.min(b.y + b.h - 1, bottom + 3), BAND);
-            g.fill(x, top, x + 1, bottom, MOULD);
-            prev = y;
-        }
-    }
-
-    /** a voz de uma sílaba já julgada, enchendo a caixa */
-    public static void voice(Ink g, Box b, double[] st, int argb) {
-        if (st.length < 2) return;
-        int prev = -1;
-        for (int x = b.x + IN; x < b.x + b.w - IN; x++) {
-            double p = (x - b.x - IN) / (double) (b.w - 2 * IN - 1) * (st.length - 1);
-            int a = Math.min(st.length - 2, (int) p), y = row(b, st[a] + (st[a + 1] - st[a]) * (p - a));
-            line(g, b, x, prev < 0 ? y : prev, y, argb);
-            prev = y;
-        }
-    }
-
-    /** a voz enquanto a pessoa fala; tip = onde ela está agora (null = calada, ou está em outra caixa) */
-    public static void live(Ink g, Box b, List<LiveCurve.Stroke> strokes, float[] tip) {
-        for (LiveCurve.Stroke s : strokes) {
-            int px = -1, py = 0;
-            for (int i = 0; i < s.x().length; i++) {
-                int x = col(b, s.x()[i]), y = row(b, s.y()[i]);
-                if (px < 0) line(g, b, x, y, y, LIVE);
-                // liga os dois pontos coluna a coluna; pontos na mesma coluna (a linha encolheu) viram um traço em pé
-                else if (x == px) line(g, b, x, py, y, LIVE);
-                else for (int c = px + 1, from = py; c <= x; c++) { int to = py + Math.round((y - py) * (c - px) / (float) (x - px)); line(g, b, c, from, to, LIVE); from = to; }
-                px = x; py = y;
-            }
-        }
-        if (tip != null) {
-            int x = col(b, tip[0]), y = row(b, tip[1]);
-            g.fill(x - 1, y - 1, x + 2, y + 3, HEAD);
-        }
-    }
-
-    /** um trecho de linha de 2 de grossura, sem sair da caixa */
-    private static void line(Ink g, Box b, int x, int from, int to, int argb) {
-        g.fill(x, Math.max(b.y + 1, Math.min(from, to)), x + 1, Math.min(b.y + b.h - 1, Math.max(from, to) + 2), argb);
-    }
-
-    /** as caixas de n sílabas, lado a lado; n = 0: a da linha única, sem moldes. w = a largura de uma caixa (veja width) */
-    public static Box[] boxes(int n, int x, int y, int w, int h) {
-        if (n == 0) return new Box[]{new Box(x, y, w, h, RANGE_FREE)};
-        Box[] out = new Box[n];
-        for (int i = 0; i < n; i++) out[i] = new Box(x + i * (w + GAP), y, w, h, RANGE);
+    /** as caixas lado a lado, sem folga; sem larguras: a caixa única da linha sem moldes, da largura w */
+    public static Box[] boxes(int[] widths, int x, int y, int w, int h) {
+        if (widths.length == 0) return new Box[]{new Box(x, y, w, h, (HIGHEST_FREE + LOWEST_FREE) / 2.0, (HIGHEST_FREE - LOWEST_FREE) / 2.0)};
+        Box[] out = new Box[widths.length];
+        for (int i = 0; i < out.length; x += widths[i++]) out[i] = new Box(x, y, widths[i], h, MIDDLE, RANGE);
         return out;
     }
 
-    /** quanto n caixas de largura w ocupam */
-    public static int total(int n, int w) { return n <= 1 ? w : n * (w + GAP) - GAP; }
+    // ------------------------------------------------------------ a pauta e os traços
 
-    /** a largura de uma caixa para n delas caberem em room: grandes quando são poucas */
-    public static int width(int n, int room) {
-        if (n == 0) return Math.min(room, room > 180 ? 128 : 90);
-        int fit = (room + GAP) / n - GAP;
-        return Math.max(18, Math.min(fit, room > 180 ? 57 : 34));   // três de 57 acabam onde acaba a barra do tempo
+    public static void staff(Ink g, Box[] boxes) {
+        Box a = boxes[0], z = boxes[boxes.length - 1];
+        int right = z.x + z.w, bottom = a.y + a.h, mid = a.y + a.h / 2;
+        g.fill(a.x, a.y, right, a.y + 1, RULE); g.fill(a.x, bottom - 1, right, bottom, RULE);
+        for (Box b : boxes) g.fill(b.x, a.y + 1, b.x + 1, bottom - 1, RULE);
+        g.fill(right - 1, a.y + 1, right, bottom - 1, RULE);
+        if (a.h >= 20) for (int x = a.x + 2; x < right - 2; x += 4) g.fill(x, mid, x + 2, mid + 1, RULE);   // na pauta da tira, só atrapalha
     }
 
-    private static final int GAP = 5;
+    /** o traço claro do tom pedido: a curva dos nativos */
+    public static void guide(Ink g, Box b, int tone, int pos) {
+        if (tone < 1 || tone > 4) return;   // livre ou neutro: qualquer jeito vale
+        int n = columns(b), body = Math.max(5, Math.min(13, b.h / 4 + 1)) | 1, u = Math.max(1, body / 7);
+        for (int i = 0; i < n; i++) {
+            int y = row(b, ToneCheck.shape(tone, pos, i / (double) (n - 1))), left = n - 1 - i;
+            int h = i < u ? body * 4 / 7 : i < 2 * u ? body * 6 / 7 : left < 2 * u ? body * 3 / 7 : left < 5 * u ? body * 5 / 7 : body;
+            column(g, b, b.x + in(b) + i, y - h / 2, y - h / 2 + h, GUIDE);
+        }
+    }
+
+    /** a voz de uma sílaba já julgada, de uma ponta à outra da caixa; cuts = SOLID, ROUGH ou BAD */
+    public static void voice(Ink g, Box b, double[] st, int argb, int cuts) {
+        if (st.length < 2) return;
+        int[] y = new int[columns(b)];
+        for (int i = 0; i < y.length; i++) {
+            double p = i / (double) (y.length - 1) * (st.length - 1);
+            int a = Math.min(st.length - 2, (int) p);
+            y[i] = row(b, st[a] + (st[a + 1] - st[a]) * (p - a));
+        }
+        stroke(g, b, b.x + in(b), y, argb, cuts);
+    }
+
+    /** a voz enquanto a pessoa fala */
+    public static void live(Ink g, Box b, List<LiveCurve.Stroke> strokes, int argb) {
+        for (LiveCurve.Stroke s : strokes) {
+            int from = col(b, s.x()[0]), last = s.x().length - 1;
+            int[] y = new int[col(b, s.x()[last]) - from + 1];
+            // coluna a coluna, entre os dois pontos vizinhos; de vários na mesma coluna (a linha encolheu) vale o último
+            for (int c = 0, i = 0; c < y.length; c++) {
+                while (i < last && col(b, s.x()[i + 1]) <= from + c) i++;
+                int x = col(b, s.x()[i]), next = i == last ? x : col(b, s.x()[i + 1]);
+                double k = next == x ? 0 : (from + c - x) / (double) (next - x);
+                y[c] = row(b, s.y()[i] + (i == last ? 0 : (s.y()[i + 1] - s.y()[i]) * k));
+            }
+            stroke(g, b, from, y, argb, SOLID);
+        }
+    }
+
+    /** onde está a ponta do pincel: a coluna e a linha do último ponto da voz */
+    public static int[] tip(Box b, float[] tip) { return new int[]{col(b, tip[0]), row(b, tip[1])}; }
+
+    /** um traço de tinta: entra, engrossa e sai fino; onde a voz pula, liga uma altura à outra */
+    private static void stroke(Ink g, Box b, int x, int[] y, int argb, int cuts) {
+        int n = y.length, body = b.h < 40 ? 3 : 5;
+        for (int i = 0; i < n; i++) {
+            int left = n - 1 - i, h = n < 8 ? body : i == 0 ? body - 1 : i <= body ? body + 1 : left <= body && cuts != BAD ? body - 1 : body;
+            int top = y[i] - h / 2, bottom = top + h;
+            if (i > 0 && y[i] > y[i - 1] + 1) top = Math.min(top, y[i - 1]);
+            if (i > 0 && y[i] < y[i - 1] - 1) bottom = Math.max(bottom, y[i - 1] + 1);
+            if (cuts == SOLID || i % (cuts + GAP) < cuts) column(g, b, x + i, top, bottom, argb);
+        }
+    }
+
+    /** uma coluna de tinta, sem sair da caixa */
+    private static void column(Ink g, Box b, int x, int top, int bottom, int argb) { g.fill(x, Math.max(b.y + 1, top), x + 1, Math.min(b.y + b.h - 1, bottom), argb); }
 
     // ------------------------------------------------------------ setas
 
-    private static final String[] RISE = {"  #####", "     ##", "    # #", "   #  #", "  #   #", " #     ", "#      "}, FLAT = {"       ", "    #  ", "     # ", "#######", "     # ", "    #  ", "       "};
+    private static final String[] FALL = {"##     ", "###    ", " ###  #", "  ### #", "   ####", "    ###", "  #####"}, FLAT = {"   #   ", "   ##  ", "###### ", "#######", "###### ", "   ##  ", "   #   "};
     public static final int ARROW = 7;
 
-    /** para onde a voz vai: uma seta de 7 × 7 (a de descida é a de subida de cabeça para baixo) */
+    /** para onde a voz vai: uma seta de 7 × 7 (a de subida é a de descida de cabeça para baixo) */
     public static void arrow(Ink g, int x, int y, LiveCurve.Dir dir, int argb) {
         if (dir == LiveCurve.Dir.NONE) return;
-        String[] a = dir == LiveCurve.Dir.FLAT ? FLAT : RISE;
+        String[] a = dir == LiveCurve.Dir.FLAT ? FLAT : FALL;
         for (int r = 0; r < ARROW; r++) {
-            String row = a[dir == LiveCurve.Dir.DOWN ? ARROW - 1 - r : r];
+            String row = a[dir == LiveCurve.Dir.UP ? ARROW - 1 - r : r];
             for (int c = 0; c < ARROW; c++) if (row.charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, argb);
         }
     }

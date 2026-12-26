@@ -18,7 +18,7 @@ public final class Advice {
     /** uma linha; syl = a sílaba de que ela fala ("tái"), ou "" se é da fala toda */
     public record Line(String syl, Grade grade, String text) {}
 
-    /** no máximo tantas linhas: cabe embaixo do desenho sem cobrir a mira */
+    /** no máximo tantas linhas: cabem embaixo da folha sem cobrir a mira */
     static final int MAX = 3;
     /** sílaba com menos pontos (de 10 ms) que isto é curta para um 2º ou 3º tom: os nativos usam ~27 */
     static final int HURRIED = 18;
@@ -39,7 +39,7 @@ public final class Advice {
                 yield line(v.heard().isEmpty() ? "Não entendi: fale firme, sem sussurrar, perto do microfone."
                         : "Só ouvi um som curto" + (s == null ? "" : ", parecido com " + s) + ": " + (q.count > 0 ? "diga quantos são." : "fale a palavra inteira."));
             }
-            case SILENT -> line("Não ouvi nada: a barra embaixo do tempo tem que mexer.");
+            case SILENT -> line("Não ouvi nada: as gotas do microfone têm que se encher.");
             case ERROR -> line("Tive um problema ao analisar. Não foi você.");
         };
     }

@@ -39,6 +39,22 @@ class JudgeTest {
         assertEquals("十九根", v.heard()); assertTrue(v.syllablesOk());
     }
 
+    /** a folha mostra uma coluna por sílaba do que ele disse (a palavra, um apelido dela ou a quantidade): o 汉字, o pinyin e os tons têm que bater */
+    @Test void oQueEleDisseTemUmTomPorSilaba() throws Exception {
+        int apelidos = 0;
+        for (Word w : LEX.all()) for (Word.Form f : w.forms) {
+            Verdict v = Judge.word(w, LEX.allForms(), List.of(new Heard(f.recJoined(), List.of(new Piece(f.recJoined(), 0.3, 1.2)), 0)), null, TRES, 1.0);
+            if (!v.syllablesOk()) continue;   // três sílabas de voz para uma palavra de uma só, por exemplo
+            assertEquals(f.zh(), v.said().zh(), w.key); if (!f.zh().equals(w.zh)) apelidos++;
+            confere(v);
+        }
+        assertTrue(apelidos >= 3, "apelidos conferidos: " + apelidos);
+        for (String s : new String[]{"三 十 三 根 木头", "三 十 三 根"}) { Verdict v = quantos("mutou", 33, s); assertTrue(v.syllablesOk(), s); assertEquals(s.replace(" ", ""), v.said().zh()); confere(v); }
+    }
+    private static void confere(Verdict v) {
+        assertEquals(v.said().zh().length(), Pinyin.parse(v.said().py()).size(), v.said().toString()); assertEquals(v.said().zh().length(), v.tones().syls().size(), v.said().toString());
+    }
+
     @Test void soValeOPrimeiroNumeroQueExiste() {
         assertEquals(Outcome.SYLLABLES, quantos("mutou", 40, "十 四 根", "四 十 根").outcome(), "disse 14, tem 40");
         assertTrue(quantos("mutou", 14, "十 四 根", "四 十 根").syllablesOk());
