@@ -9,6 +9,7 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * O que está na tela num momento da pergunta. Quem monta é o Desafio (ou o treino); quem desenha é o Hud, no quadro
@@ -20,8 +21,9 @@ final class Quadro {
     int color = Hud.GRAY;
     Text title = Text.empty();
     ItemStack icon = ItemStack.EMPTY;
-    /** o que se perde ao errar, embaixo do ícone: "em jogo" e "12" */
-    String stakeLabel = "", stake = "";
+    /** o que se perde ao errar, embaixo do ícone: "em jogo" e 12; sem o nome, não aparece */
+    String stakeLabel = "";
+    int stake;
     String pt = "";
     /** a resposta, 汉字 e pinyin; vazios = escondidos (aí o português fica no lugar grande) */
     String zh = "";
@@ -60,13 +62,11 @@ final class Quadro {
 
     /** o pinyin numerado com cada sílaba na cor do resultado; se ele disse a palavra de outro jeito, tudo da mesma cor */
     static Text colored(String py, ToneCheck.Result r) {
-        if (r == null || Pinyin.parse(py).size() != r.syls().size()) return Text.literal(Pinyin.pretty(py));
+        String said = r == null ? "" : r.syls().stream().map(s -> s.syl().base()).collect(Collectors.joining(" "));
+        if (!said.equals(Pinyin.toneless(py))) return Text.literal(Pinyin.pretty(py));
         MutableText t = Text.empty();
-        int i = 0;
-        for (String part : py.split(" ")) {
-            if (i > 0) t.append(" ");
-            for (Pinyin.Syl s : Pinyin.parse(part)) t.append(Text.literal(Pinyin.mark(s.base(), s.tone())).withColor(Hud.grade(r.syls().get(i++).grade()) & 0xFFFFFF));
-        }
+        List<String> parts = Pinyin.pieces(py);
+        for (int i = 0; i < parts.size(); i++) t.append(Text.literal(parts.get(i)).withColor(Hud.grade(r.syls().get(i).grade()) & 0xFFFFFF));
         return t;
     }
 }

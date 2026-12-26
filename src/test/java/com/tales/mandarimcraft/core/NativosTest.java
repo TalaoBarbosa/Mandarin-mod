@@ -48,7 +48,7 @@ class NativosTest {
     @AfterAll static void fecha() { if (engine != null) engine.close(); }
 
     record Fala(Word w, float[] audio, List<Heard> hs, Pitch.Track track) {
-        Judge.Verdict julga(Word pedida) throws Exception { return Judge.word(pedida, LEX.allForms(), hs, engine.ear(audio), track, true, 1.0); }
+        Judge.Verdict julga(Word pedida) throws Exception { return Judge.word(pedida, LEX.allForms(), hs, engine.ear(audio), track, 1.0); }
         int silabas() { return Pinyin.parse(w.py).size(); }
     }
 
@@ -134,7 +134,7 @@ class NativosTest {
             float[] x = new float[16000 * 3]; double lp = 0; float amp = 0.002f * (1 << (i % 6));
             for (int k = 0; k < x.length; k++) { lp = 0.9 * lp + r.nextGaussian() * 0.4; x[k] = (float) (amp * (i % 2 == 0 ? r.nextGaussian() : lp)); }
             Word w = ws.get(r.nextInt(ws.size()));
-            Judge.Verdict v = Judge.word(w, LEX.allForms(), engine.recognize(x, Grammar.forWord(LEX.all(), w), Judge.NBEST), engine.ear(x), Pitch.yin(x), false, 1.0);
+            Judge.Verdict v = Judge.word(w, LEX.allForms(), engine.recognize(x, Grammar.forWord(LEX.all(), w), Judge.NBEST), engine.ear(x), Pitch.yin(x), 1.0);
             assertFalse(v.pass() || v.syllablesOk(), "barulho " + i + " virou " + w + ": " + v.heard());
         }
     }
@@ -188,6 +188,35 @@ class NativosTest {
         assertTrue(dif.size() <= vs.size() * 0.05, "resposta diferente: " + dif.size() + " de " + vs.size()); assertTrue(perdeu <= 2, "acertos perdidos: " + perdeu);
     }
 
+    /** quem está lembrando faz "hm…" ou "é…" antes, ou diz a palavra duas vezes: nada disso muda a resposta */
+    @Test void somAntesOuPalavraRepetidaNaoAtrapalha() throws Exception {
+        double[] hz = Vozes.silaba(140, 32, 0, -0.4, -1);
+        float[] hum = Vozes.vogal(hz, 0.12f, new double[]{250}, new double[]{1100}), eh = Vozes.vogal(hz, 0.12f, new double[]{480}, new double[]{1900}, new double[]{2600});
+        String[] nomes = {"hm…", "é…", "duas vezes"};
+        for (int c = 0; c < 3; c++) {
+            int caso = c;
+            List<Vivo> vs = paraTodas(w -> true, w -> {
+                float[] x = Vozes.nativa(w.key), antes = Vozes.junta(new float[4800], caso == 0 ? hum : caso == 1 ? eh : Vozes.fala(x));
+                return aoVivo(w, Vozes.ruido(Vozes.junta(antes, new float[3200], Vozes.fala(x), new float[Pitch.SR * 3 / 2]), 0.0004f, w.key.hashCode()));
+            });
+            List<String> ruins = vs.stream().filter(v -> !v.v.pass()).map(v -> v.w + " " + v.v.outcome() + " " + (v.v.tones() == null ? v.v.heard() : v.v.tones().summary())).toList();
+            System.out.printf("%s: passam %d de %d %s%n", nomes[c], vs.size() - ruins.size(), vs.size(), ruins);
+            assertTrue(ruins.size() <= 0.06 * vs.size(), nomes[c] + ": " + ruins);
+        }
+    }
+
+    /** só o "hm…", um chiado ou um sopro não gastam a tentativa: ou não é nada, ou não deu para entender */
+    @Test void somQueNaoEhRespostaNaoGastaATentativa() throws Exception {
+        List<String> gastou = new ArrayList<>(); int n = 0;
+        List<List<Vivo>> r = paraTodas(w -> Pinyin.parse(w.py).size() > 1, w -> {
+            float[] hum = Vozes.vogal(Vozes.silaba(140, 35, 0, -0.4, -1), 0.12f, new double[]{250}, new double[]{1100}), nada = new float[Pitch.SR * 2];
+            return List.of(aoVivo(w, Vozes.ruido(Vozes.junta(new float[4800], hum, new float[Pitch.SR * 3 / 2]), 0.0004f, w.key.hashCode())), aoVivo(w, Vozes.ruido(nada, 0.004f, w.key.hashCode())));
+        });
+        for (List<Vivo> l : r) for (Vivo v : l) { n++; if (v.v.outcome().compareTo(Judge.Outcome.UNCLEAR) < 0) gastou.add(v.w + " " + v.v.outcome() + " " + v.v.heard()); }
+        System.out.printf("só um som: %d vezes, valeram como resposta %d %s%n", n, gastou.size(), gastou);
+        assertTrue(gastou.size() <= 0.03 * n, gastou.toString());
+    }
+
     /** todo caractere da gramática existe no modelo (o Vosk só avisa no log e ignora a palavra: ela nunca seria ouvida) */
     @Test void oModeloConheceTodasAsPalavras() throws Exception {
         java.util.Set<String> conhece = new java.util.HashSet<>();
@@ -205,7 +234,7 @@ class NativosTest {
         // 六十四根木头 montado com a voz sintética não dá; aqui só a gramática: ela é aceita e ruído não vira resposta
         Quantity q = new Quantity(LEX.get("mutou"));
         float[] x = Vozes.ruido(new float[16000 * 2], 0.002f, 4);
-        assertFalse(Judge.count(q, 64, engine.recognize(x, q.grammar, 1), Pitch.yin(x), false, 1.0).pass());
+        assertFalse(Judge.count(q, 64, engine.recognize(x, q.grammar, Judge.NBEST_COUNT), Pitch.yin(x), 1.0).pass());
         assertEquals(64, q.find("六十四根木头").n()); assertEquals(64, q.find("六十四根").n());
         assertTrue(q.find("二根").er()); assertFalse(q.find("三个").mwOk()); assertNull(q.find("木头"));
     }

@@ -35,6 +35,7 @@ public final class AjustesScreen extends Screen {
     // o teste do microfone: o som não vai para lugar nenhum, só para o volume e a linha
     private Mic mic;
     private String error;
+    private int failing;
     private volatile Recording rec = new Recording();
     private volatile LiveCurve curve = LiveCurve.free(3);
     /** o volume desenhado: sobe na hora e desce devagar, para dar para ler */
@@ -76,7 +77,11 @@ public final class AjustesScreen extends Screen {
     @Override public void tick() {
         if (mic == null) openMic();
         else if (Desafio.busy()) closeMic();
-        else error = mic.check(50);
+        else {
+            String e = mic.check(50);
+            if (e != null && ++failing % 40 == 0) openMic();   // ele pode ter acabado de ligar o microfone: tenta de novo a cada 2 s
+            if (e != null || !mic.opening()) error = e;        // enquanto abre, o aviso fica: senão pisca
+        }
     }
 
     // ------------------------------------------------------------ botões
@@ -94,7 +99,7 @@ public final class AjustesScreen extends Screen {
         boolean here = Progresso.known();
         TreeSet<Integer> gaps = new TreeSet<>(List.of(10, 20, 30, 60, 120, 300));
         if (here) gaps.add(Progresso.world.gap());
-        row(x, y, toggle("Neste mundo", "ligado", "desligado", Progresso.active(), "Liga ou pausa as perguntas neste mundo. O que você já tem na mão não se perde.", v -> send(v ? "continuar" : "pausar")),
+        row(x, y, toggle("Neste mundo", "ligado", "desligado", Progresso.active(), "Liga ou pausa as perguntas neste mundo. Ao ligar, errar palavra nova não tira o que você já carrega.", v -> send(v ? "continuar" : "pausar")),
                 CyclingButtonWidget.<Integer>builder(v -> Text.literal(v < 60 ? v + " s" : v / 60 + " min")).values(new ArrayList<>(gaps)).initially(here ? Progresso.world.gap() : 30)
                         .tooltip(v -> Tooltip.of(Text.literal("O sossego entre uma pergunta e a outra.")))
                         .build(0, 0, HALF, 20, Text.literal("Entre perguntas"), (b, v) -> send("ritmo " + v)), here);
@@ -148,7 +153,7 @@ public final class AjustesScreen extends Screen {
 
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
-        ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, top - 24, Hud.WHITE);
+        if (Desafio.waiting() == null) ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, top - 24, Hud.WHITE);   // senão ali pode estar o aviso dela
         ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("reconhecimento: " + Speech.status() + " · versão " + MandarimClient.version()), width / 2, top - 12, Hud.GRAY);
 
         int x = (width - W) / 2, y = top + ROW, bw = 128, left = W - bw - 8;

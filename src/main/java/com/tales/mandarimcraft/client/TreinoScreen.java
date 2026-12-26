@@ -2,6 +2,7 @@ package com.tales.mandarimcraft.client;
 
 import com.tales.mandarimcraft.Vocab;
 import com.tales.mandarimcraft.core.Advice;
+import com.tales.mandarimcraft.core.Judge.Outcome;
 import com.tales.mandarimcraft.core.Judge.Verdict;
 import com.tales.mandarimcraft.core.LiveCurve;
 import com.tales.mandarimcraft.core.Pinyin;
@@ -40,6 +41,8 @@ public final class TreinoScreen extends Screen {
     /** a última fala, para comparar com a pronúncia */
     private float[] mine;
     private ButtonWidget compare, speak;
+    /** o espaço continua apertado: o jogo repete a tecla, e uma escuta nova apagaria o resultado */
+    private boolean held;
 
     private TreinoScreen(Screen parent, List<Word> words, int at) {
         super(Text.literal("Treino"));
@@ -50,7 +53,9 @@ public final class TreinoScreen extends Screen {
 
     /** abre o treino destas palavras, a partir da de número at; no meio de uma pergunta não abre (o microfone é um só) */
     static void open(MinecraftClient mc, Screen parent, List<Word> words, int at) {
-        if (!Desafio.busy()) mc.setScreen(new TreinoScreen(parent, words, at));
+        List<Word> open = words.stream().filter(w -> !Desafio.secret(w)).toList();   // a resposta da pergunta que está esperando não aparece aqui
+        boolean hidden = open.isEmpty() && !words.isEmpty();
+        if (!Desafio.busy() && !hidden) mc.setScreen(new TreinoScreen(parent, open, words.isEmpty() ? 0 : Math.max(0, open.indexOf(words.get(at)))));
         else if (mc.player != null) mc.player.sendMessage(Text.literal("Espere a pergunta terminar para treinar.").formatted(Formatting.GRAY), true);
     }
 
@@ -110,15 +115,16 @@ public final class TreinoScreen extends Screen {
         Verdict v = d.verdict();
         Quadro n = blank();
         n.status = ""; n.drawn = d.drawn();
-        if (d.mute()) { trouble("O microfone só mandou silêncio: libere o microfone para o Minecraft no sistema."); return; }
+        if (d.mute()) { trouble("O microfone só mandou silêncio: ele está mudo, ou bloqueado para o Minecraft no sistema?"); return; }
         mine = d.audio();
         if (word() == null && v.word() != null) describe(n, v.word());
         if (v.syllablesOk()) {
             Progresso.judged(v.tones());
             n.result = v.tones(); n.py = Quadro.colored(v.word().py, n.result);
         }
-        n.color = v.pass() ? Hud.GREEN : v.syllablesOk() ? Hud.YELLOW : Hud.RED;
-        n.title = Text.literal(v.pass() ? "✓ Certo!" : v.syllablesOk() ? "Quase: a palavra é essa, o tom não" : "Não foi essa");
+        boolean other = v.outcome() == Outcome.SYLLABLES && word() != null;   // ouviu, e era outra palavra; o resto (não ouviu, só metade…) não é erro
+        n.color = v.pass() ? Hud.GREEN : other ? Hud.RED : Hud.YELLOW;
+        n.title = Text.literal(v.pass() ? "✓ Certo!" : v.syllablesOk() ? "Quase: a palavra é essa, o tom não" : other ? "Não foi essa" : "De novo:");
         n.advice(Advice.of(Vocab.lexicon(), question, v));
         q = n;
         if (v.pass()) Som.effect(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.2f, 0.5f);
@@ -195,12 +201,17 @@ public final class TreinoScreen extends Screen {
 
     @Override public boolean keyPressed(int key, int scan, int mods) {
         switch (key) {
-            case GLFW.GLFW_KEY_SPACE -> speak();   // antes dos botões: o último clicado fica selecionado e pegaria o espaço
+            case GLFW.GLFW_KEY_SPACE -> { if (!held) speak(); held = true; }   // antes dos botões: o último clicado fica selecionado e pegaria o espaço
             case GLFW.GLFW_KEY_RIGHT -> go(1);
             case GLFW.GLFW_KEY_LEFT -> go(-1);
             default -> { return super.keyPressed(key, scan, mods); }
         }
         return true;
+    }
+
+    @Override public boolean keyReleased(int key, int scan, int mods) {
+        if (key == GLFW.GLFW_KEY_SPACE) held = false;
+        return super.keyReleased(key, scan, mods);
     }
 
     @Override public void removed() { stop(); }

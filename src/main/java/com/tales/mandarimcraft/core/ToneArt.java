@@ -108,7 +108,7 @@ public final class ToneArt {
     public static int width(int n, int room) {
         if (n == 0) return Math.min(room, room > 180 ? 128 : 90);
         int fit = (room + GAP) / n - GAP;
-        return Math.max(18, Math.min(fit, room > 180 ? 52 : 34));
+        return Math.max(18, Math.min(fit, room > 180 ? 57 : 34));   // três de 57 acabam onde acaba a barra do tempo
     }
 
     private static final int GAP = 5;

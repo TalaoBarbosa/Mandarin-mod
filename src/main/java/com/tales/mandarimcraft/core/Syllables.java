@@ -33,7 +33,7 @@ public final class Syllables {
 
     /**
      * o trecho com voz de cada sílaba, [começo, fim) em quadros (vazio se não sobrou voz para ela), e o custo da divisão;
-     * creaky = a última, no 3º tom, saiu rouca: há som, mas quase nada com altura que se meça
+     * creaky = a última saiu rouca ou sussurrada: há som, mas quase nada com altura que se meça
      */
     public record Split(int[][] syl, double cost, boolean creaky) {
         Split(int[][] syl, double cost) { this(syl, cost, false); }
@@ -41,18 +41,23 @@ public final class Syllables {
 
     /**
      * O 3º tom no fim da palavra costuma ir tão fundo que a voz racha: é o jeito certo, e acontece com 1 em cada 5
-     * nativos. Sobra som sem altura; quem só olha a voz não vê sílaba ali, e a anterior era cortada em duas. Vale se depois
-     * da voz há tantos quadros com som (TAIL_LOUD do volume mais alto) e algum bem mais forte (TAIL_PEAK).
+     * nativos. A sílaba leve do fim (o 子 de 绳子) às vezes sai só sussurrada. Sobra som sem altura; quem só olha a voz não vê
+     * sílaba ali, e a anterior era cortada em duas. Vale se depois da voz há tantos quadros com som (TAIL_LOUD do volume mais
+     * alto) e algum bem mais forte (TAIL_PEAK).
      */
     static final int TAIL = 12;
     static final double TAIL_LOUD = 0.12, TAIL_PEAK = 0.2, CREAKY = 0.5;
 
-    /** depois do fim da voz (end) ainda há bastante som rouco? from = o começo da palavra */
-    static boolean creakyTail(double[] f, double[] rms, int from, int end) {
+    /** depois do fim da voz (end) ainda há bastante som rouco? from = o começo da palavra; to = até onde o reconhecedor a ouviu (-1 = não sabe) */
+    static boolean creakyTail(double[] f, double[] rms, int from, int end, int to) {
         double max = 0, peak = 0;
         for (int i = from; i < end; i++) max = Math.max(max, rms[i]);
         int c = 0;
-        for (int i = end; i < f.length && f[i] <= 0; i++) if (rms[i] >= TAIL_LOUD * max) { c++; if (i > end + 2) peak = Math.max(peak, rms[i]); }
+        for (int i = end, still = 0; i < f.length && f[i] <= 0 && (i < to || still <= FULL_PAUSE); i++) {   // fora da palavra, depois de um silêncio, já é a respiração
+            if (rms[i] < TAIL_LOUD * max) { still++; continue; }
+            c++; still = 0;
+            if (i > end + 2) peak = Math.max(peak, rms[i]);
+        }
         return c >= TAIL && peak >= TAIL_PEAK * max;
     }
 
@@ -97,7 +102,7 @@ public final class Syllables {
         if (from < 0 || to <= from) { lo = 0; hi = m - 1; }
         else for (int r = 0; r < m; r++) if (runs.get(r)[1] > from && runs.get(r)[0] < to) { if (lo < 0) lo = r; hi = r; }
         if (lo < 0) return new Split(new int[n][2], 0);
-        boolean third = n > 1 && syls.get(n - 1).tone() == 3;
+        boolean faint = n > 1 && (syls.get(n - 1).tone() == 3 || syls.get(n - 1).tone() == 5);
         Split best = null;
         for (int i = lo; i >= 0; i--) {
             for (int j = hi; j < m; j++) {
@@ -107,7 +112,7 @@ public final class Syllables {
                 for (int r = 0; r < m; r++) if (r < i || r > j) out += runs.get(r)[1] - runs.get(r)[0] >= 10 ? LEFT_OUT : LEFT_OUT_SHORT;
                 if (best == null || s.cost + out < best.cost) best = new Split(s.syl, s.cost + out);
                 // a voz toda é das outras sílabas, e a última é o som rouco que vem depois (se ela começa sem voz: em nǎi a voz continua)
-                if (!third || Pinyin.sonorantStart(syls.get(n - 1).base()) || !creakyTail(f, rms, a, b)) continue;
+                if (!faint || Pinyin.sonorantStart(syls.get(n - 1).base()) || !creakyTail(f, rms, a, b, to)) continue;
                 s = split(f, rms, a, b, syls.subList(0, n - 1), null);
                 if (s.cost + out + CREAKY >= best.cost) continue;
                 int[][] all = Arrays.copyOf(s.syl, n);
@@ -115,11 +120,11 @@ public final class Syllables {
                 best = new Split(all, s.cost + out + CREAKY, true);
             }
         }
-        if (!third || best.creaky) return best;
+        if (!faint || best.creaky) return best;
         // sobrou um fiapo de voz antes de rachar
         int[] last = best.syl[n - 1]; int voiced = 0;
         for (int i = last[0]; i < last[1]; i++) if (f[i] > 0) voiced++;
-        return new Split(best.syl, best.cost, voiced > 0 && voiced < ToneCheck.MIN_POINTS && creakyTail(f, rms, best.syl[0][0], last[1]));
+        return new Split(best.syl, best.cost, voiced > 0 && voiced < ToneCheck.MIN_POINTS && creakyTail(f, rms, best.syl[0][0], last[1], to));
     }
 
     /** divide [a, b) em n sílabas */

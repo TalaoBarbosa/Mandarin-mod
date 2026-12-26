@@ -28,6 +28,8 @@ public final class Mic implements AutoCloseable {
     private static final int DEAD = 3000;
     /** abrir leva décimos de segundo: passou disto (ms), travou */
     private static final int STUCK = 10_000;
+    /** sem som por este tempo (ms), pede de verdade à placa, e aí pode ficar preso esperando */
+    private static final int WAIT = 500;
     /** só um aberto de cada vez: o próximo espera o anterior fechar */
     private static final ReentrantLock LINE = new ReentrantLock(true);
 
@@ -77,8 +79,8 @@ public final class Mic implements AutoCloseable {
     @Override public void close() {
         closed = true;
         TargetDataLine l = line;
-        if (l == null || !open || quiet() < 1000) return;
-        // ela está presa esperando som de um aparelho que sumiu: só fechar a linha por fora a solta
+        if (l == null || !open || quiet() < WAIT - 100) return;
+        // ela pode estar presa (ou a ponto de ficar) esperando som de um aparelho que sumiu: só fechar a linha por fora a solta
         Thread t = new Thread(l::close, "mandarimcraft-mic-fechar");
         t.setDaemon(true);
         t.start();
@@ -158,7 +160,7 @@ public final class Mic implements AutoCloseable {
         while (!closed) {
             // read() dormiria um quarto do buffer: perguntando antes, o som chega assim que existe e a linha do tom não anda
             // aos pulos. Se faz tempo que não vem nada, pede de verdade: pode ser um sistema que não sabe responder
-            if (l.available() < b.length && quiet() < 500) { Thread.sleep(5); continue; }
+            if (l.available() < b.length && quiet() < WAIT) { Thread.sleep(5); continue; }
             int n = l.read(b, 0, b.length) / frame;
             if (n <= 0) { Thread.sleep(5); continue; }
             heardAt = System.currentTimeMillis();

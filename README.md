@@ -3,7 +3,7 @@
 Mod de Minecraft (Java 1.21.1, Fabric) para aprender chinês jogando: **quando um item novo entra no inventário, você tem alguns segundos para dizer o nome dele em mandarim, com os tons certos.** Acertou, fica com o item. Errou, perde, ouve a pronúncia e tenta de novo quando pegar outro.
 
 - **Você vê o tom enquanto fala.** A linha da sua voz aparece na hora, por cima do desenho do tom pedido: dá para ver se está subindo, reta ou caindo. No fim ela ganha a cor do resultado (verde = certo, amarelo = por pouco, vermelho = errado) e, embaixo, o que fazer de diferente.
-- **Não precisa calibrar nada.** Vale a forma da linha em cada sílaba e a altura de uma sílaba em relação à outra; falar grosso, fino, alto ou baixo não muda o resultado.
+- **Não precisa calibrar nada.** O juiz dos tons aprendeu com 217 pessoas falando chinês. Vale a forma da linha em cada sílaba e a altura de uma sílaba em relação à outra; falar grosso, fino, alto ou baixo não muda o resultado.
 - **Funciona sem internet:** o reconhecimento de voz (Vosk, modelo chinês) roda no seu computador, e o áudio não sai dele.
 - 115 palavras curtas do dia a dia (木头, 石头, 铁, 钻石, 面包, 剑…), não os nomes oficiais compridos (橡木原木), com pronúncia gravada por nativos.
 
@@ -24,9 +24,11 @@ Entre num mundo e clique em **[Ligar neste mundo]** no chat (ou `/mandarim comec
 
 **Quando erra.** Você tem mais uma chance na hora, com a dica do que faltou no tom. Se errar de novo, perde a pilha que estava em jogo (o quadro mostra quantos itens são), e a palavra descansa alguns minutos antes de voltar. Uma vez por pergunta, não conta como erro: tom que ficou bem no limite, só metade da palavra, ou voz baixa demais para medir. Problema do mod ou do microfone nunca conta.
 
-**O que não se perde.** Tudo o que você já tinha ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Esses itens também viram pergunta, mas errar não tira nada.
+Pode pensar em voz alta: um "hm…" antes da palavra, ou a palavra dita duas vezes, não atrapalha. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar.
 
-**Revisão.** Palavra aprendida volta quando você está com o item: depois de 10 min de jogo, 30 min, 2 h e 6 h, com menos dica (primeiro sem as marcas de tom, depois só o português). Três revisões certas seguidas e ela fica **dominada ★**. Errou: perde **¼ da pilha** (arredondado para cima) e a dica volta um passo. Item único, como ferramenta, não some: a palavra volta a ser nova.
+**O que não se perde.** O que estava com você (não em baús) ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Também vira pergunta, mas errar a palavra nova não tira nada. Depois de aprendida, vale o ¼ da pilha das duas perguntas abaixo. O que muda de nome (balde que você encheu, carne que assou) conta como item novo.
+
+**Revisão.** Palavra aprendida volta quando você está com o item: depois de 10 min de jogo, 30 min, 2 h e 6 h, com menos dica (primeiro sem as marcas de tom, depois só o português). Com três revisões certas ela fica **dominada ★** (cada erro desconta uma). Errou: perde **¼ da pilha** (arredondado para cima) e a dica volta um passo. Item único, como ferramenta, não some: a palavra volta a ser nova.
 
 **Quantos você tem?** A cada 20 minutos de jogo, sobre uma pilha de algo que você já aprendeu: diga o número com o classificador. 64 troncos: **六十四根木头** (liùshísì gēn mùtou); o nome no fim é opcional, e antes do classificador o 2 é 两 (两块石头). Errou: perde ¼ da pilha. Classificador trocado ganha uma dica e mais uma chance.
 
@@ -72,11 +74,20 @@ Quase tudo está também em `/hanyu ajustes`, com o volume do microfone ao vivo.
 
 ## Quão certo é o julgamento
 
-Medido com umas 7.700 palavras gravadas por uma pessoa nativa, e com parte delas transposta para uma voz mais grossa (cada tipo de tom pesando o que pesa no jogo): **96%** das ditas certo passam nas duas vozes, e o mod percebe **79%** das trocas de um tom por outro (77% na voz grossa). Os testes do projeto repetem uma parte dessa conta a cada mudança. Com quem está aprendendo, num microfone comum, deve ser um pouco menos.
+O juiz dos tons aprendeu com umas 12.800 gravações de 217 pessoas, e foi medido só com pessoas e palavras que ficaram de fora do aprendizado:
+
+| | passam, das ditas certo | são pegos, dos tons trocados |
+|---|---|---|
+| palavras ditas com calma, como no jogo | **95 de 100** | **93 de 100** |
+| palavras de duas sílabas cortadas de frases corridas, de 216 pessoas | 90 de 100 | 79 de 100 |
+
+Voz reta, sem tom nenhum, quase nunca passa. Os testes do projeto repetem uma parte dessa conta a cada mudança. Com quem está aprendendo, num microfone comum, deve ser um pouco menos.
 
 ## Montar
 
 O GitHub Actions testa (Linux e Windows) e monta a cada envio, e publica em Releases o que entra no `main`. No seu computador, com Java 21: ponha o [`vosk-model-small-cn-0.22.zip`](https://alphacephei.com/vosk/models) em `src/main/resources/mandarimcraft/model.zip` e rode `./gradlew build` (no Windows, `gradlew.bat build`). Use o wrapper: com outra versão do Gradle o `.jar` pode sair vazio.
+
+Os números do juiz dos tons (`tons.txt`) saem de `ferramentas/tons/treina.py`; o começo do arquivo explica como ele pensa.
 
 O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
@@ -85,6 +96,7 @@ O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 O código é MIT. Dentro do `.jar` vão também:
 
 - **Pronúncias:** Audio-CMN (2015), CC BY-SA 4.0. Palavras: Yue Tan, Nicolas Vion, Hugo Pierre Lopez; sílabas: Chen Wang, Hugo Pierre Lopez. Foram editadas para o mod (cortadas, convertidas, com o volume igualado, e 47 palavras montadas a partir de pedaços) e continuam sob a mesma licença.
+- **Juiz dos tons:** números medidos nas gravações do AISHELL-3 (Apache 2.0) e do Audio-CMN. As do AISHELL-3 não vão no `.jar`.
 - **Modelo de voz e biblioteca:** Vosk, Apache 2.0.
 - **Fonte chinesa:** recorte da LXGW WenKai GB, SIL Open Font License 1.1, renomeado para "Mandarim Kai" como a licença pede.
 - **Fabric API**, Apache 2.0.

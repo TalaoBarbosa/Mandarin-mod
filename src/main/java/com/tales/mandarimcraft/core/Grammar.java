@@ -15,7 +15,8 @@ import java.util.function.Predicate;
  * contagens; então a palavra pedida entra mais vezes na lista.
  *
  * Sem "[unk]": com ele, a pronúncia de quem está aprendendo virava "não entendi"; sem ele o Vosk escolhe a palavra mais
- * parecida e quem decide é a comparação com a pedida e o tom (com só ruído ele continua devolvendo vazio).
+ * parecida e quem decide é a comparação com a pedida e o tom. Por isso ele tira uma palavra até de um chiado: sem voz
+ * no detector (VoiceGate), só se acredita nele se for a resposta.
  */
 public final class Grammar {
     private Grammar() {}

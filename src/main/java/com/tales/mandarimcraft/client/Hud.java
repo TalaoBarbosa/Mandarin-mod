@@ -98,6 +98,8 @@ public final class Hud {
         return n == 0 ? TOP : 19 * n + 3;
     }
 
+    /** o que um aviso do Minecraft ocupa no canto de cima, com uma folga */
+    private static final int TOAST = 164;
     private static long placed = -1;
     private static boolean aside;
     /**
@@ -106,13 +108,21 @@ public final class Hud {
      * quadro não muda de lugar.
      */
     private static int left(DrawContext ctx, int w) {
-        if (placed != Desafio.shownAt()) {
-            placed = Desafio.shownAt();
-            ToastManager tm = MinecraftClient.getInstance().getToastManager();
-            aside = tm.getToast(RecipeToast.class, Toast.TYPE) != null || tm.getToast(AdvancementToast.class, Toast.TYPE) != null;
-        }
         int x = (ctx.getScaledWindowWidth() - w) / 2;
-        return aside ? Math.max(4, Math.min(x, ctx.getScaledWindowWidth() - 164 - w)) : x;
+        return aside() ? Math.max(4, Math.min(x, ctx.getScaledWindowWidth() - TOAST - w)) : x;
+    }
+
+    /** a largura que ele pode ter: com o aviso no canto, só até onde o aviso começa (numa janela estreita, um pouco por baixo dele) */
+    private static int room(DrawContext ctx) {
+        int w = ctx.getScaledWindowWidth() - 8;
+        return aside() ? Math.min(w, Math.max(SIDE + TEXT - 23, w + 4 - TOAST)) : w;
+    }
+
+    private static boolean aside() {
+        if (placed == Desafio.shownAt()) return aside;
+        placed = Desafio.shownAt();
+        ToastManager tm = MinecraftClient.getInstance().getToastManager();
+        return aside = tm.getToast(RecipeToast.class, Toast.TYPE) != null || tm.getToast(AdvancementToast.class, Toast.TYPE) != null;
     }
 
     /** 0 = escondido acima da tela, 1 = no lugar: desliza ao entrar e ao sair */
@@ -130,7 +140,7 @@ public final class Hud {
 
     private static void full(DrawContext ctx, Quadro q) {
         TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-        int w = Math.min(ctx.getScaledWindowWidth() - 8, SIDE + TEXT + PAD), room = w - SIDE - PAD;
+        int w = Math.min(room(ctx), SIDE + TEXT + PAD), room = w - SIDE - PAD;
         // em tela baixa as caixas encolhem, para o quadro não chegar na mira; com barra de chefe por cima, vão sem o nome embaixo
         int top = top(ctx), below = q.lines.isEmpty() ? 0 : 1;
         boolean low = ctx.getScaledWindowHeight() < 260, names = !low || top == TOP;
@@ -141,10 +151,10 @@ public final class Hud {
         int x = left(ctx, w), y = top - Math.round((1 - slide()) * (h + top + 2));
         panel(ctx, x, y, w, h, q.color, BG);
         icon(ctx, tr, q, x + PAD, y + PAD + 2, 2);
-        if (!q.stake.isEmpty()) {
+        if (!q.stakeLabel.isEmpty()) {
             boolean lost = q.color == RED;
             center(ctx, tr, Text.literal(q.stakeLabel), x + PAD + ICON / 2 + 1, y + PAD + ICON + 7, lost ? RED : GRAY);
-            center(ctx, tr, Text.literal(q.stake), x + PAD + ICON / 2 + 1, y + PAD + ICON + 17, lost ? RED : WHITE);
+            center(ctx, tr, Text.literal(q.stake > 0 ? String.valueOf(q.stake) : "nada"), x + PAD + ICON / 2 + 1, y + PAD + ICON + 17, lost ? RED : WHITE);
         }
 
         int tx = x + SIDE, ty = y + PAD;
@@ -176,28 +186,31 @@ public final class Hud {
 
     private static void strip(DrawContext ctx, Quadro q) {
         TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-        int max = ctx.getScaledWindowWidth() - 8;
+        int max = room(ctx);
         boolean word = !q.zh.isEmpty() || !q.pt.isEmpty(), busy = q.live != null || !q.status.isEmpty();
         // em cima o nome (ou a ordem, na segunda chance), embaixo a resposta
         String mark = q.color == GREEN ? "✓ " : q.color == RED ? "✗ " : "";
         Text head = !word ? q.title : busy && q.title.getSiblings().isEmpty() || !busy ? Text.literal(mark + q.pt) : q.title;
         Text zh = kai(q.zh, KAI);
         int answerW = q.zh.isEmpty() ? 0 : tr.getWidth(zh) + 5 + tr.getWidth(q.py), textW = Math.max(tr.getWidth(head), answerW);
-        int n = q.syls == null ? -1 : q.boxes(), bw = n < 0 ? 0 : ToneArt.width(n, 150), fixed = 5 + 20 + textW + 8 + 5, need = busy ? 90 : 110;
+        int n = q.syls == null ? -1 : q.boxes(), bw = n < 0 ? 0 : ToneArt.width(n, 150), fixed = 5 + 20 + textW + 8 + 5, need = busy ? 120 : 110;
         // a linha única (nas quantidades, que são compridas) encolhe para tudo caber numa linha só, ou ao menos na tela
         if (n == 0) bw = Math.max(24, Math.min(bw, max - fixed - 8 - (max - fixed - 8 - 40 >= need ? need : 0)));
-        int boxesW = n < 0 ? 0 : ToneArt.total(n, bw) + 8, used = fixed + boxesW, side = Math.min(busy ? 120 : 214, max - used);
+        // as caixas das sílabas não encolhem: se não cabem ao lado do nome, descem para uma fileira só delas
+        int row = n > 0 && fixed + ToneArt.total(n, bw) > max ? 27 : 0;
+        int boxesW = n < 0 || row > 0 ? 0 : ToneArt.total(n, bw) + 8, used = fixed + boxesW, side = Math.min(busy ? 120 : 214, max - used);
         // o que não cabe ao lado vai para baixo
         List<OrderedText> lines = busy ? List.of() : wrap(tr, q.lines, Math.max(60, side), 9);
-        boolean under = side < need || lines.size() > 3;
+        boolean under = row > 0 || side < need || lines.size() > 3;
         if (under) { side = Math.min(max - 10, busy ? BAR : 300); lines = busy ? lines : wrap(tr, q.lines, side, 3); }
         int step = lines.size() > 2 ? 9 : 10;
         int linesW = 0;
         for (OrderedText t : lines) linesW = Math.max(linesW, tr.getWidth(t));
-        int last = busy ? side : linesW, h = 30 + (!under ? 0 : busy ? 22 : lines.isEmpty() ? 0 : lines.size() * step + 3);
-        int w = Math.min(max, under ? Math.max(used - 8, last + 10) : used + last), x = left(ctx, w), y = 2 - Math.round((1 - slide()) * (h + 4));
+        int last = busy ? side : linesW, h = 30 + row + (!under ? 0 : busy ? 22 : lines.isEmpty() ? 0 : lines.size() * step + 3);
+        int w = Math.min(max, !under ? used + last : Math.max(Math.max(used - 8, last + 10), row > 0 ? ToneArt.total(n, bw) + 10 : 0)), x = left(ctx, w), y = 2 - Math.round((1 - slide()) * (h + 4));
         panel(ctx, x, y, w, h, q.color, BG_STRIP);
-        icon(ctx, tr, q, x + 5, y + 7, 1);
+        icon(ctx, tr, q, x + 5, y + (q.stake > 0 ? 3 : 7), 1);
+        if (q.stake > 0) center(ctx, tr, Text.literal("-" + q.stake), x + 13, y + 20, q.color == RED ? RED : GRAY);   // o que se perde ao errar
         int tx = x + 25;
         ctx.drawTextWithShadow(tr, head, tx, y + (answerW > 0 ? 5 : 11), q.color == GRAY ? WHITE : q.color);
         if (answerW > 0) {
@@ -205,8 +218,8 @@ public final class Hud {
             ctx.drawTextWithShadow(tr, q.py, tx + tr.getWidth(zh) + 5, y + 16, GOLD);
         }
         tx += textW + 8;
-        if (n >= 0) { tones(ctx, tr, q, tx, y + 3, bw, 24, false); tx += boxesW; }
-        int ty = under ? y + 31 : busy ? y + 5 : y + 1 + (30 - lines.size() * step) / 2;
+        if (n >= 0) { tones(ctx, tr, q, row > 0 ? x + 5 : tx, y + 3 + row, bw, 24, false); tx += boxesW; }
+        int ty = under ? y + 31 + row : busy ? y + 5 : y + 1 + (30 - lines.size() * step) / 2;
         if (under) tx = x + 5;
         if (busy) status(ctx, tr, q, tx, ty, side);
         for (OrderedText t : lines) { ctx.drawTextWithShadow(tr, t, tx, ty, WHITE); ty += step; }

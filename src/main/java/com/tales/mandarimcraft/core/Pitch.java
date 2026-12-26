@@ -89,7 +89,7 @@ public final class Pitch {
         final int n = t.size();
         final double[] f = t.f0.clone();
         double mx = 0;
-        for (double r : t.rms) mx = Math.max(mx, r);
+        for (int i = 0; i < n; i++) if (t.ap[i] <= SURE) mx = Math.max(mx, t.rms[i]);   // só da voz: uma batida no microfone não conta
         for (int i = 0; i < n; i++) if (t.rms[i] < QUIET * mx || t.ap[i] > SURE) f[i] = 0;
         dropCrumbs(f);
         fixOctaveJumps(f);

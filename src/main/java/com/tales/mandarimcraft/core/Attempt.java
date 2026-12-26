@@ -36,6 +36,7 @@ public final class Attempt implements AutoCloseable {
     private final double tol;
     private SpeechEngine.Session session;
     private int from, fed;      // as amostras entregues ao reconhecedor: de from até fed
+    private int judged;         // quantas amostras tinha a gravação quando saiu o veredito
     private Verdict early;      // o que ele julgou na pausa; vale enquanto ela não voltar a falar
     private List<Heard> earlyHeard;
 
@@ -51,10 +52,12 @@ public final class Attempt implements AutoCloseable {
     public Verdict step(boolean last) throws IOException {
         int start = rec.speechStart(), quiet = rec.silentMs();
         if (start < 0) {
-            // ninguém falou ainda. No fim ouve tudo assim mesmo: voz muito baixa escapa do detector, não do reconhecedor
+            // ninguém falou ainda. No fim ouve tudo assim mesmo: voz muito baixa escapa do detector, não do reconhecedor.
+            // Mas de um chiado ele também tira alguma palavra: sem o detector, só conta se for a resposta
             if (!last) return null;
             float[] x = rec.audio();
-            return question.judge(engine.recognize(x, question.grammar, question.nbest), engine.ear(x), rec.track(), false, tol);
+            Verdict v = question.judge(engine.recognize(x, question.grammar, question.nbest), engine.ear(x), rec.track(), tol);
+            return v.outcome().compareTo(Judge.Outcome.HALF) < 0 ? v : Verdict.silent(question.word);
         }
         if (early != null && quiet < EARLY) { early = null; fed = 0; }   // voltou a falar
         if (early == null) {
@@ -63,21 +66,26 @@ public final class Attempt implements AutoCloseable {
             session.feed(x); fed += x.length;
             if (!last && quiet < EARLY) return null;
             earlyHeard = at(from, session.finish()); session = null;
-            early = question.judge(earlyHeard, engine.ear(rec.audio()), rec.track(), true, tol);
+            early = question.judge(earlyHeard, engine.ear(rec.audio()), rec.track(), tol);
         }
         // no treino livre não há resposta esperada: o que ele disse até aqui pode ser o começo de outra palavra
         if (early.pass() && question.word != null) return early;
         if (!last && quiet < (quiet >= END && question.unfinished(early, rec.track()) ? END_HALF : END)) return null;
         // antes de dizer que errou, ouve tudo mais uma vez
         int again = Math.max(0, start - LEAD_AGAIN) * Pitch.HOP;
-        float[] all = rec.audio();
+        float[] all = rec.audio(); judged = all.length;
         List<Heard> hs = at(again, engine.recognize(Arrays.copyOfRange(all, again, all.length), question.grammar, question.nbest));
-        Verdict end = question.judge(hs, engine.ear(all), rec.track(), true, tol);
+        Verdict end = question.judge(hs, engine.ear(all), rec.track(), tol);
         if (end.outcome().compareTo(early.outcome()) > 0) { end = early; hs = earlyHeard; }
+        if (question.unclear(end, rec.track())) return end.unclear();
         if (end.outcome() != Judge.Outcome.TONES) return end;
-        for (int k : NUDGE) if (question.judge(hs, null, Pitch.yin(Arrays.copyOfRange(all, k, all.length)), true, tol).pass()) return end.close();
+        if (end.tones().near()) return end.close();
+        for (int k : NUDGE) if (question.judge(hs, null, Pitch.yin(Arrays.copyOfRange(all, k, all.length)), tol).pass()) return end.close();
         return end;
     }
+
+    /** até onde (em amostras) a gravação foi julgada: o que veio depois ninguém ouviu */
+    public int judged() { return judged; }
 
     /** o reconhecedor conta o tempo de onde começou a ouvir (a amostra from); o juiz, do começo da gravação */
     private static List<Heard> at(int from, List<Heard> hs) { return hs.stream().map(h -> h.after(from / (double) Pitch.SR)).toList(); }

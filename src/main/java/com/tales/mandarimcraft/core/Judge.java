@@ -4,6 +4,7 @@ import com.tales.mandarimcraft.core.SpeechEngine.Heard;
 import com.tales.mandarimcraft.core.SpeechEngine.Piece;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -18,8 +19,14 @@ public final class Judge {
      * três com nota quase igual.
      */
     public static final int NBEST = 3;
+    /** na quantidade, para achar a primeira que existe: a certa costuma ser a 2ª ou a 3ª */
+    static final int NBEST_COUNT = 5;
     /** menos voz que isto (em quadros de 10 ms) no trecho da palavra não é fala: é ruído que o reconhecedor tomou pela palavra */
     static final int MIN_VOICED = 8;
+    /** voz (em quadros por sílaba) com que uma palavra cabe inteira num trecho */
+    private static final int ROOMY = 15;
+    /** o custo (veja Syllables) até onde uma divisão em sílabas não cortou som contínuo nenhum */
+    private static final double CLEAN = 0.8;
 
     /** do melhor para o pior: entre duas escutas da mesma fala vale a primeira desta lista */
     public enum Outcome {
@@ -37,6 +44,8 @@ public final class Judge {
         HALF("metade"),
         /** falou, mas não foi a palavra */
         SYLLABLES("silabas"),
+        /** um som que não chega a ser resposta: um "hm…" mais curto que a palavra, um sussurro, um barulho */
+        UNCLEAR("confuso"),
         /** não falou nada */
         SILENT("silencio"),
         /** a análise falhou por dentro: não é resposta errada */
@@ -69,9 +78,10 @@ public final class Judge {
 
         /** o mesmo resultado, só que no limite */
         Verdict close() { return new Verdict(Outcome.CLOSE, heard, word, tones, note, first); }
+        /** o mesmo som, que não chega a ser resposta */
+        Verdict unclear() { return new Verdict(Outcome.UNCLEAR, heard, word, null, null, null); }
 
         public boolean pass() { return outcome == Outcome.PASS; }
-        public boolean spoke() { return outcome != Outcome.SILENT; }
         /** disse a palavra pedida, inteira (os tons podem estar errados) */
         public boolean syllablesOk() { return outcome == Outcome.PASS || outcome == Outcome.CLOSE || outcome == Outcome.TONES; }
     }
@@ -83,20 +93,19 @@ public final class Judge {
         boolean knows(String word);
     }
 
-    /**
-     * O desafio de uma palavra. spoke = o detector percebeu fala: com voz muito baixa ele não percebe, mas o reconhecedor
-     * pode ter ouvido; com só silêncio as hipóteses vêm vazias. ear = para conferir se ele disse a palavra inteira.
-     */
-    public static Verdict word(Word target, List<Word.Form> all, List<Heard> hs, Ear ear, Pitch.Track track, boolean spoke, double tol) throws IOException {
+    /** O desafio de uma palavra. ear = para conferir se ele disse a palavra inteira (null = já foi conferido). */
+    public static Verdict word(Word target, List<Word.Form> all, List<Heard> hs, Ear ear, Pitch.Track track, double tol) throws IOException {
         String top = hs.isEmpty() ? "" : hs.get(0).joined();
-        if (!spoke && top.isEmpty()) return Verdict.silent(target);
         for (Heard h : hs) {
             Answer.Match m = Answer.match(h.joined(), target.forms, all);
             if (!m.syllablesOk()) continue;
             double[] f = Pitch.clean(track);
-            String part = half(m.form(), f, track.rms, ear);
+            Where at = where(m.form(), h.pieces());
+            String part = at != null && at.endAgain ? null : half(m.form(), f, track.rms, ear);
             if (part != null) return Verdict.half(h.joined(), target, part);
-            return tones(target, m.form(), h, h == hs.get(0) ? null : top, f, track.rms, tol);
+            double from = at == null ? -1 : at.from, to = at == null ? -1 : at.to;
+            List<Pinyin.Syl> syls = Pinyin.parse(m.form().py());
+            return said(target, h.joined(), h == hs.get(0) ? null : top, check(f, track.rms, from, to, at == null ? null : at.secs, syls, Pinyin.expected(m.form().zh(), syls), tol));
         }
         return Verdict.wrong(top, target);
     }
@@ -123,30 +132,68 @@ public final class Judge {
     }
 
     /** o treino livre: vale o nome de qualquer item; a palavra "pedida" é a que ele disse (a forma mais longa que aparece no que ouviu) */
-    public static Verdict any(Iterable<Word> words, List<Word.Form> all, List<Heard> hs, Pitch.Track track, boolean spoke, double tol) throws IOException {
+    public static Verdict any(Iterable<Word> words, List<Word.Form> all, List<Heard> hs, Pitch.Track track, double tol) throws IOException {
         String top = hs.isEmpty() ? "" : hs.get(0).joined();
-        if (!spoke && top.isEmpty()) return Verdict.silent(null);
         Word said = null; int best = 0;
         for (Word w : words) for (Word.Form f : w.forms) {
             String r = f.recJoined();
             if (r.length() > best && top.contains(r)) { said = w; best = r.length(); }
         }
-        return said == null ? Verdict.wrong(top, null) : word(said, all, hs.subList(0, 1), null, track, spoke, tol);
+        return said == null ? Verdict.wrong(top, null) : word(said, all, hs.subList(0, 1), null, track, tol);
     }
 
-    private static Verdict tones(Word w, Word.Form form, Heard h, String first, double[] f, double[] rms, double tol) {
-        double from = -1, to = -1; double[][] secs = null;
-        List<Pinyin.Syl> syls = Pinyin.parse(form.py());
-        if (!h.pieces().isEmpty()) {
-            // só o trecho da palavra pedida (ouviu "木头石头": o tom é conferido em 木头, não nas quatro sílabas)
-            int[] sp = SpeechEngine.span(h.pieces(), form.recJoined());
-            if (sp == null) sp = SpeechEngine.span(h.pieces(), form.zh());
-            if (sp == null) sp = new int[]{0, h.pieces().size()};
-            List<Piece> ps = h.pieces().subList(sp[0], sp[1]);
-            from = ps.get(0).start(); to = ps.get(ps.size() - 1).end();
-            if (ps.size() == syls.size()) secs = SpeechEngine.perSyllable(ps, syls.size());
+    /**
+     * Onde o reconhecedor ouviu a palavra (em segundos), e cada sílaba dela se ele separa (null = não).
+     * endAgain = o fim dela veio de novo logo depois: numa palavra dita com pausas ("shéng… zi") ele às vezes já a ouve
+     * inteira na primeira sílaba (绳子 子), e aí ela só acaba no segundo 子.
+     */
+    private record Where(double from, double to, double[][] secs, boolean endAgain) {}
+
+    private static Where where(Word.Form form, List<Piece> pieces) {
+        if (pieces.isEmpty()) return null;
+        // só o trecho da palavra pedida (ouviu "木头石头": o tom é conferido em 木头, não nas quatro sílabas)
+        int[] sp = SpeechEngine.span(pieces, form.recJoined());
+        if (sp == null) sp = SpeechEngine.span(pieces, form.zh());
+        if (sp == null) sp = new int[]{0, pieces.size()};
+        List<Piece> ps = pieces.subList(sp[0], sp[1]);
+        String next = sp[1] < pieces.size() ? pieces.get(sp[1]).text() : "";
+        boolean again = !next.isEmpty() && next.length() < form.recJoined().length() && form.recJoined().endsWith(next);
+        int n = Pinyin.parse(form.py()).size();
+        return new Where(ps.get(0).start(), again ? pieces.get(sp[1]).end() : ps.get(ps.size() - 1).end(), !again && ps.size() == n ? SpeechEngine.perSyllable(ps, n) : null, again);
+    }
+
+    /**
+     * Os tons, medidos onde a palavra está (from a to, em segundos). Quem faz "hm…" antes emenda outro som nela, e a
+     * divisão em sílabas cresce para cima dele: se a palavra cabe inteira onde o reconhecedor a ouviu, o que veio antes não
+     * é dela. Mas numa palavra dita com pausas ele se engana de lugar, e aí há duas medidas possíveis: vale a melhor.
+     */
+    private static ToneCheck.Result check(double[] f, double[] rms, double from, double to, double[][] secs, List<Pinyin.Syl> syls, int[] exp, double tol) {
+        int a = (int) (from * 100) - 5, b = (int) Math.ceil(to * 100) + 5;   // com 5 quadros de folga de cada lado
+        double[] only = f.clone();
+        boolean after = false;
+        for (int i = 0; i < f.length; i++) if (i < a || i >= b) { only[i] = 0; after |= i >= b && f[i] > 0; }
+        Syllables.Split in = from < 0 ? null : Syllables.find(only, rms, a, b, syls, null), out = Syllables.find(f, rms, -1, -1, syls, null);
+        if (in == null || Arrays.stream(only).filter(v -> v > 0).count() < ROOMY * syls.size() && !clean(in, f)) {
+            ToneCheck.Result r = ToneCheck.check(f, rms, from, to, secs, syls, exp, tol);
+            return r.ok() || from < 0 ? r : better(r, ToneCheck.check(f, rms, -1, -1, null, syls, exp, tol));
         }
-        return said(w, h.joined(), first, ToneCheck.check(f, rms, from, to, secs, syls, Pinyin.expected(form.zh(), syls), tol));
+        ToneCheck.Result r = ToneCheck.check(only, rms, from, to, secs, syls, exp, tol);
+        if (r.ok()) return r;
+        // há voz depois dali; ou ali uma sílaba teria de ser cortada ao meio, e na fala toda cada uma tem a sua voz
+        if (after) r = better(r, ToneCheck.check(f, rms, from, to, secs, syls, exp, tol));
+        return !r.ok() && !clean(in, f) && clean(out, f) ? better(r, ToneCheck.check(f, rms, -1, -1, null, syls, exp, tol)) : r;
+    }
+
+    private static ToneCheck.Result better(ToneCheck.Result r, ToneCheck.Result other) { return other.ok() ? other : r; }
+
+    /** a voz já vem partida nas sílabas, sem cortar som contínuo nenhum, e todas têm voz para medir (menos a última, se saiu soprada)? */
+    private static boolean clean(Syllables.Split s, double[] f) {
+        for (int k = 0; k < s.syl().length - (s.creaky() ? 1 : 0); k++) {
+            int voiced = 0;
+            for (int i = s.syl()[k][0]; i < s.syl()[k][1]; i++) if (f[i] > 0) voiced++;
+            if (voiced < ToneCheck.MIN_POINTS) return false;
+        }
+        return s.cost() <= CLEAN;
     }
 
     private static Verdict said(Word w, String heard, String first, ToneCheck.Result tones) {
@@ -156,18 +203,20 @@ public final class Judge {
 
     /**
      * "Quantos você tem?" (n = a resposta): confere o número, o classificador (dica se usou 个 no lugar do certo, se
-     * faltou, ou se usou 二 no lugar de 两) e os tons da frase que ele disse, com as regras das quantidades. Só vale a 1ª
-     * hipótese: o que se pergunta é o número, e aceitar a 2ª ou a 3ª deixaria passar 十四 por 四十.
+     * faltou, ou se usou 二 no lugar de 两) e os tons da frase que ele disse, com as regras das quantidades.
+     *
+     * Só vale a 1ª hipótese que alguém diria (o reconhecedor às vezes prefere 十九五根, que não existe, a 十九根), sem olhar
+     * a resposta: aceitar qualquer uma das outras deixaria passar 十四 por 四十. Um 一 a mais no começo é o "é…" de quem
+     * está pensando.
      */
-    public static Verdict count(Quantity q, int n, List<Heard> hs, Pitch.Track track, boolean spoke, double tol) {
+    public static Verdict count(Quantity q, int n, List<Heard> hs, Pitch.Track track, double tol) {
         Word w = q.word;
-        Heard h = hs.isEmpty() ? null : hs.get(0);
+        Heard h = hs.stream().map(q::tens).filter(x -> q.sayable(x.joined()) || x.joined().startsWith("一") && q.sayable(x.joined().substring(1))).findFirst().orElse(hs.isEmpty() ? null : hs.get(0));
         String heard = h == null ? "" : h.joined();
-        if (!spoke && heard.isEmpty()) return Verdict.silent(w);
         Word.Form mw0 = w.mw.get(0);
         Quantity.Said s = q.find(heard);
-        String num = Counting.zhCount(n);
-        if (s == null && (heard.equals(num) || n == 2 && heard.equals("二")))
+        String num = Counting.zhCount(n), only = q.withoutNoun(heard);   // "六十四木头" também é o número sem o classificador
+        if (s == null && (only.equals(num) || n == 2 && only.equals("二")))
             return Verdict.tip(heard, w, "Faltou o classificador: " + num + mw0.zh() + " (" + Pinyin.pretty(Counting.pyCount(n) + " " + mw0.py()) + ").");
         if (s == null) for (Word.Form f : w.forms) if (heard.equals(f.recJoined())) return Verdict.half(heard, w, f.zh());   // disse o nome, sem o número
         if (s == null || s.n() != n) return Verdict.wrong(heard, w);
@@ -183,6 +232,6 @@ public final class Judge {
             from = ps.get(0).start(); to = ps.get(ps.size() - 1).end();
             secs = SpeechEngine.perSyllable(ps, syls.size());
         }
-        return said(w, heard, null, ToneCheck.check(Pitch.clean(track), track.rms, from, to, secs, syls, Counting.expected(zh, syls, Counting.syllables(n)), tol));
+        return said(w, heard, null, check(Pitch.clean(track), track.rms, from, to, secs, syls, Counting.expected(zh, syls, Counting.syllables(n)), tol));
     }
 }

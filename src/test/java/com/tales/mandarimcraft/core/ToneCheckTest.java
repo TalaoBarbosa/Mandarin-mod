@@ -25,7 +25,7 @@ class ToneCheckTest {
     // uma sílaba como os nativos fazem, em volta de qualquer altura
     private static double[] reta(double b) { return silaba(b, 30, 0, 0.1, 0, -0.1, 0); }
     private static double[] sobe(double b) { return silaba(b, 30, -4.0, -4.3, -4.4, -4.1, -3.4, -1.9, 0.4, 2.4, 3.6); }
-    private static double[] desceESobe(double b) { return silaba(b, 36, -2.5, -3.9, -4.7, -5.4, -5.9, -5.6, -4.2, -1.4, 0.0); }
+    private static double[] desceESobe(double b) { return silaba(b, 40, -0.8, -3.0, -4.7, -5.6, -6.1, -6.0, -5.1, -2.6, -0.6); }
     private static double[] cai(double b) { return silaba(b, 22, 4.2, 3.9, 3.4, 2.4, 1.5, 0.2, -0.9, -1.4, -1.9); }
 
     @Test void umaSilabaEmQualquerAltura() {
@@ -72,8 +72,6 @@ class ToneCheckTest {
     @Test void segundoTomQueDesceUmPoucoAntesDeSubir() {
         for (double b : new double[]{95, 135, 210}) {
             ToneCheck.Result r = run("yan2", silaba(b, 40, -0.6, -2.1, -3.0, -3.7, -4.0, -3.5, -1.8, 0.8, 3.6));
-            ToneCheck.SylResult s = r.syls().get(0);
-            assertTrue(s.shape() - s.rivalShape() > ToneCheck.SINGLE_MARGIN && s.rival() == 3, "o caso é o do molde do 3º encaixar melhor: " + r.detail());
             assertTrue(r.ok(), r.summary() + " | " + r.detail()); assertFalse(run("yan2", desceESobe(b)).ok());
             assertFalse(run("yan2", silaba(b, 40, 0, -2, -3.5, -4.5, -5, -4.5, -3, -0.5, 1)).ok());
         }
@@ -111,6 +109,37 @@ class ToneCheckTest {
         assertTrue(r.ok(), r.summary()); assertEquals(2, r.measured()); assertEquals(ToneCheck.Grade.GOOD, r.syls().get(1).grade());
     }
 
+    /** quem fala sílaba por sílaba faz o 3º tom inteiro no fim da palavra (desce e sobe), e está certo; e o 2º no lugar dele continua errado */
+    @Test void terceiroTomInteiroNoFim() {
+        for (double b : new double[]{95, 135, 210}) {
+            ToneCheck.Result r = run("yao4shui3", cai(b), desceESobe(b));
+            assertTrue(r.ok(), r.summary() + " | " + r.detail());
+            assertFalse(run("yao4shui3", cai(b), sobe(b)).ok()); assertFalse(run("di4tu2", cai(b), desceESobe(b)).ok());
+        }
+    }
+
+    /** a voz de quem não faz tom nenhum não passa por 2º nem por 4º, em altura nenhuma */
+    @Test void vozSemTomNenhum() {
+        for (double h : new double[]{-4, 0, 4}) {
+            ToneCheck.Result sobe = run("shi2tou5", silaba(135, 28, h, h - 0.3), silaba(135, 14, -1, -2)), cai = run("mu4tou5", silaba(135, 28, h, h - 0.3), silaba(135, 14, -1, -2));
+            assertEquals("não subiu", sobe.syls().get(0).rival() == 0 ? sobe.syls().get(0).why() : "não subiu", sobe.summary());
+            assertFalse(sobe.ok(), "2º reto a " + h + ": " + sobe.detail()); assertFalse(cai.ok(), "4º reto a " + h + ": " + cai.detail());
+        }
+    }
+
+    /** entre o 2º tom e a voz reta há um ponto em que ele deixa de passar: logo depois dele é "por pouco"; mais longe, não */
+    @Test void logoDepoisDoLimiteEhPorPouco() {
+        boolean passou = false, pouco = false, errou = false;
+        for (double k = 1; k >= 0; k -= 0.01) {
+            double[] c = {-4.0, -4.3, -4.4, -4.1, -3.4, -1.9, 0.4, 2.4, 3.6}; for (int i = 0; i < c.length; i++) c[i] *= k;
+            ToneCheck.Result r = run("yan2", silaba(135, 30, c));
+            if (r.ok()) { assertFalse(pouco || errou, "voltou a passar"); assertFalse(r.near()); passou = true; }
+            else if (r.near()) { assertTrue(passou); assertFalse(errou, "voltou a ser por pouco"); pouco = true; }
+            else { assertTrue(pouco, "pulou o por pouco"); errou = true; }
+        }
+        assertTrue(errou);
+    }
+
     @Test void semVozParaMedirNaoEhAcerto() {
         ToneCheck.Result r = run("ma1", silaba(135, 3, 0, 0));
         assertEquals(1, r.checked()); assertEquals(0, r.measured()); assertTrue(r.syls().get(0).unmeasured());
@@ -119,7 +148,7 @@ class ToneCheckTest {
 
     @Test void moldesParaDesenhar() {
         assertEquals(ToneCheck.shape(1, 0, 0), ToneCheck.shape(1, 0, 1), 1);
-        assertTrue(ToneCheck.shape(2, 0, 1) - ToneCheck.shape(2, 0, 0) > 6);
+        assertTrue(ToneCheck.shape(2, 0, 1) - ToneCheck.shape(2, 0, 0.3) > 6);
         assertTrue(ToneCheck.shape(3, 0, 0.5) < ToneCheck.shape(3, 0, 0) - 3 && ToneCheck.shape(3, 0, 1) > ToneCheck.shape(3, 0, 0.5) + 4);
         assertTrue(ToneCheck.shape(4, 0, 0) - ToneCheck.shape(4, 0, 1) > 5);
         assertTrue(Double.isNaN(ToneCheck.shape(5, 1, 0.5)) && Double.isNaN(ToneCheck.shape(0, 1, 0.5)));

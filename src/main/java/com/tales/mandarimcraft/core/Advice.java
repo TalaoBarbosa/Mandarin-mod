@@ -30,10 +30,15 @@ public final class Advice {
     public static List<Line> of(Lexicon lex, Question q, Verdict v) {
         return switch (v.outcome()) {
             case PASS, CLOSE, TONES -> tones(v.tones());
-            case UNMEASURED -> line("Não deu para medir o tom: fale firme, sem sussurrar.");
+            case UNMEASURED -> line("Não deu para medir o tom: fale firme e mais devagar.");
             case TIP -> line(v.note());
             case HALF -> line(q.count > 0 ? "Faltou dizer quantos: são " + q.count + "." : "Só ouvi " + part(v.word(), v.note()) + ": fale a palavra inteira.");
             case SYLLABLES -> { String s = heard(lex, q, v.heard()); yield line(s == null ? "Não entendi: fale mais perto do microfone." : "Ouvi " + s + "."); }
+            case UNCLEAR -> {
+                String s = heard(lex, q, v.heard());
+                yield line(v.heard().isEmpty() ? "Não entendi: fale firme, sem sussurrar, perto do microfone."
+                        : "Só ouvi um som curto" + (s == null ? "" : ", parecido com " + s) + ": " + (q.count > 0 ? "diga quantos são." : "fale a palavra inteira."));
+            }
             case SILENT -> line("Não ouvi nada: a barra embaixo do tempo tem que mexer.");
             case ERROR -> line("Tive um problema ao analisar. Não foi você.");
         };
@@ -50,7 +55,7 @@ public final class Advice {
             out.add(new Line(name(s), g, switch (g) {
                 case BAD -> what(s) + ": " + order(s);
                 case ROUGH -> "por pouco: " + order(s);
-                default -> "não deu para medir: fale firme";
+                default -> "não deu para medir: fale firme e mais devagar";
             }));
         }
         return out;
@@ -65,15 +70,16 @@ public final class Advice {
 
     private static String order(SylResult s) {
         if (s.offHeight() != 0) return s.offHeight() > 0 ? "fale mais grave" : "fale mais agudo";
-        // 2º e 3º tom numa sílaba corrida não têm tempo de subir: aparecem altos e retos
-        return ((s.expected() == 2 || s.expected() == 3) && s.curve().length < HURRIED ? "segure mais e " : "") + ORDER[s.expected()];
+        // 2º e 3º tom numa sílaba corrida não têm tempo de subir ou descer: aparecem altos e retos
+        boolean hurried = s.curve().length < HURRIED;
+        return hurried && s.expected() == 3 ? "mais longo e fundo" : (hurried && s.expected() == 2 ? "segure mais e " : "") + ORDER[s.expected()];
     }
 
     /** o lembrete para a próxima tentativa, bem curto: "gōng: alto e reto · tái: suba"; "" = nada a lembrar */
     public static String reminder(ToneCheck.Result r) {
         List<SylResult> bad = new ArrayList<>(r.syls().stream().filter(s -> s.grade() == Grade.BAD).toList());
         // não cabem todas: ficam as duas que mais fugiram do molde
-        if (bad.size() > 2) { bad.sort(Comparator.comparingDouble((SylResult s) -> s.rivalShape() - s.shape())); bad = bad.subList(0, 2); bad.sort(Comparator.comparingInt(r.syls()::indexOf)); }
+        if (bad.size() > 2) { bad.sort(Comparator.comparingDouble(SylResult::doubt).reversed()); bad = bad.subList(0, 2); bad.sort(Comparator.comparingInt(r.syls()::indexOf)); }
         StringBuilder b = new StringBuilder();
         for (SylResult s : bad) b.append(b.isEmpty() ? "" : " · ").append(name(s)).append(": ").append(s.offHeight() > 0 ? "mais grave" : s.offHeight() < 0 ? "mais agudo" : BRIEF[s.expected()]);
         return b.toString();
@@ -98,7 +104,7 @@ public final class Advice {
                 return num + s.mw().zh() + " " + Pinyin.pretty(py + " " + s.mw().py()) + " (" + s.n() + ")";
             }
             int best = 0;
-            for (int n = 1; n <= Rules.COUNT_MAX; n++) if (heard.contains(Counting.zh(n)) && (best == 0 || Counting.zh(n).length() >= Counting.zh(best).length())) best = n;
+            for (int n = 1; n <= 99; n++) if (heard.contains(Counting.zh(n)) && (best == 0 || Counting.zh(n).length() >= Counting.zh(best).length())) best = n;
             if (best > 0) return Counting.zh(best) + " " + Pinyin.pretty(Counting.py(best)) + " (" + best + ")";
         }
         Word word = null; Word.Form form = null;

@@ -5,6 +5,7 @@ import com.tales.mandarimcraft.core.Attempt;
 import com.tales.mandarimcraft.core.Judge.Outcome;
 import com.tales.mandarimcraft.core.Judge.Verdict;
 import com.tales.mandarimcraft.core.LiveCurve;
+import com.tales.mandarimcraft.core.Pitch;
 import com.tales.mandarimcraft.core.Question;
 import com.tales.mandarimcraft.core.Recording;
 import com.tales.mandarimcraft.core.ToneCheck;
@@ -21,13 +22,15 @@ import java.util.function.Supplier;
 final class Listening implements AutoCloseable {
     enum Phase { OPENING, WAITING, SPEAKING, THINKING }
 
-    /** o que saiu: o veredito, o que ele disse e a linha que desenhou; mute = só vieram zeros, o sistema bloqueou o microfone */
+    /** o que saiu: o veredito, o que ele disse e a linha que desenhou; mute = só vieram zeros: o microfone está mudo ou bloqueado */
     record Done(Verdict verdict, float[] audio, LiveCurve.View drawn, boolean mute) {}
 
     /** se o tempo acaba com ele no meio da fala, dá para terminar */
     private static final int OVERTIME = 2500;
-    /** depois de um barulho, só volta a ouvir se ainda sobra este tempo; quem pausou no meio da fala volta com pelo menos ONCE_MORE */
+    /** depois de um som que não foi resposta, só volta a ouvir se ainda sobra este tempo; quem pausou no meio da fala volta com pelo menos ONCE_MORE */
     private static final int WORTH_IT = 1500, ONCE_MORE = 3000;
+    /** quanto da gravação anterior (em amostras: 0,3 s de silêncio) vai para a nova */
+    private static final int LEFT_OVER = Pitch.SR * 3 / 10;
     /** a análise leva décimos de segundo: passou disto, travou */
     private static final int STUCK = 20_000;
 
@@ -59,7 +62,7 @@ final class Listening implements AutoCloseable {
 
     private boolean warned;
 
-    private void hear(float[] x) {
+    private synchronized void hear(float[] x) {
         if (frozen) return;   // jogo pausado: o relógio também está parado
         Take t = take;
         t.rec.add(x, x.length);
@@ -80,26 +83,37 @@ final class Listening implements AutoCloseable {
         mic.close();
         if (v == null) return;   // cancelada
         Take t = take;
-        Done d = new Done(v, t.rec.audio(), t.curve.view(), t.rec.frames() > 30 && t.rec.peak() <= 2 / 32768f);
+        boolean zeros = t.rec.frames() > 30 && t.rec.peak() <= 2 / 32768f;
+        int from = t.rec.speechStart();   // para comparar: sem o silêncio de antes da fala (se ele não falou, nada)
+        Done d = new Done(v, t.rec.audio(from < 0 ? t.rec.samples() : from * Pitch.HOP, Integer.MAX_VALUE), t.curve.view(), zeros);
         MinecraftClient.getInstance().execute(() -> { if (!closed) { closed = true; done.accept(d); } });
         log(v, d, t.rec);   // depois: gravar no disco não pode atrasar o resultado
     }
 
     private Verdict listen() throws Exception {
+        Verdict before = null;   // o que saiu antes de recomeçar
         while (!closed) {
+            int from = Integer.MAX_VALUE;   // jogo pausado: o que ele disse até ali não vale mais
             try (Attempt a = new Attempt(Speech.engine(), question, take.rec, tol)) {
                 for (restart = false; !closed && !restart; ) {
                     boolean end = timeUp;
                     Verdict v = a.step(end);
                     if (v == null) { Thread.sleep(15); continue; }
-                    // foi barulho antes da fala e ainda há tempo: ouve de novo, sem gastar a tentativa
-                    if (!end && v.outcome() == Outcome.SYLLABLES && v.heard().isEmpty() && total - used > WORTH_IT) break;
-                    return v;
+                    // um barulho, um "hm…" antes da palavra: se ainda há tempo, segue ouvindo, sem gastar a tentativa
+                    if (!end && v.outcome() == Outcome.UNCLEAR && total - used > WORTH_IT) { before = v; from = a.judged() - LEFT_OVER; break; }
+                    return v.outcome() == Outcome.SILENT && before != null ? before : v;   // não disse mais nada: vale aquilo
                 }
             }
-            take = new Take(new Recording(), curves.get());
+            again(from);
         }
         return null;
+    }
+
+    /** uma gravação nova, a partir deste ponto (em amostras) da anterior: quem já voltou a falar não perde o começo */
+    private synchronized void again(int from) {
+        float[] rest = take.rec.audio(Math.min(from, take.rec.samples()), Integer.MAX_VALUE);
+        take = new Take(new Recording(), curves.get());
+        if (rest.length > 0) hear(rest);
     }
 
     /** uma linha por tentativa no latest.log: o que o mod ouviu, por que aceitou ou não, e os números de cada sílaba */

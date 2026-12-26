@@ -12,8 +12,9 @@ import java.util.zip.GZIPInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * As regras dos tons contra palavras ditas por nativos que não estão no mod, para ninguém ajustar as regras só para as
- * gravações do jogo. Quem mexer nas regras (ou nos números delas) vê aqui se melhorou ou piorou.
+ * O juiz de tons contra palavras ditas por nativos que não estão no mod, para ninguém ajustar o juiz só para as gravações
+ * do jogo. Quem mexer nele, ou treinar tons.txt de novo, vê aqui se melhorou ou piorou. (As palavras de audio-cmn entram
+ * no treino; as contas em pessoas e palavras que o juiz nunca ouviu são as que treina.py mostra no fim.)
  *
  * nativos.bin.gz guarda só as medidas (altura, volume e periodicidade a cada 10 ms) de gravações do projeto audio-cmn
  * (Chen Wang, Yue Tan, Nicolas Vion, Hugo Pierre Lopez; CC BY-SA 4.0). As "graves" são as mesmas vozes, transpostas para
@@ -38,8 +39,12 @@ class TonsDeNativosTest {
         }
     }
 
-    private static boolean passa(Fala f, List<Pinyin.Syl> syls, int[] exp) {
-        ToneCheck.Result r = ToneCheck.check(Pitch.clean(f.t), f.t.rms, -1, -1, null, syls, exp, 1.0);
+    private static boolean passa(Fala f, List<Pinyin.Syl> syls, int[] exp) { return passa(f, syls, exp, 1); }
+    /** vezes = quanto a voz sobe e desce, comparada com a do nativo: 1 = igual, 2 = o dobro, 0 = nada */
+    private static boolean passa(Fala f, List<Pinyin.Syl> syls, int[] exp, double vezes) {
+        double[] hz = Pitch.clean(f.t); double m = Pitch.median(hz);
+        if (vezes != 1) for (int i = 0; i < hz.length; i++) if (hz[i] > 0) hz[i] = m * Math.pow(hz[i] / m, vezes);
+        ToneCheck.Result r = ToneCheck.check(hz, f.t.rms, -1, -1, null, syls, exp, 1.0);
         return r.ok() && (r.measured() > 0 || r.checked() == 0);
     }
 
@@ -62,8 +67,25 @@ class TonsDeNativosTest {
         assertTrue(p >= pega, GRUPOS[grupo] + ": só " + p + "% dos tons trocados são pegos");
     }
 
-    @Test void palavras() { confere(0, 94, 79); }
-    @Test void palavrasComVozGrave() { confere(1, 91, 76); }
-    @Test void silabasDeOutraPessoa() { confere(2, 85, 80); }
-    @Test void silabasDeOutraPessoaComVozGrave() { confere(3, 85, 88); }
+    /** quem está aprendendo exagera, ou fala com vergonha, quase sem subir nem descer */
+    @Test void exagerarOuFalarMiudoNaoEhErro() {
+        for (double vezes : new double[]{0.6, 1.5, 2, 2.5}) {
+            double a = 100.0 * FALAS.get(0).stream().filter(f -> passa(f, f.syls, f.exp, vezes)).count() / FALAS.get(0).size();
+            System.out.printf("tons %.1f vezes o tamanho dos do nativo: passam %.1f%%%n", vezes, a);
+            assertTrue(a >= 88, vezes + " vezes: só passam " + a + "%");
+        }
+    }
+
+    /** a voz sem tom nenhum, no ritmo do nativo, não passa por palavra que tem de subir ou cair */
+    @Test void vozSemTomNaoPassa() {
+        List<Fala> l = FALAS.get(0).stream().filter(f -> java.util.Arrays.stream(f.exp).anyMatch(t -> t == 2 || t == 4)).toList();
+        List<String> passam = l.stream().filter(f -> passa(f, f.syls, f.exp, 0)).map(Fala::zh).toList();
+        System.out.printf("voz sem tom: passam %d de %d %s%n", passam.size(), l.size(), passam);
+        assertTrue(passam.size() <= 0.05 * l.size(), "passam " + passam);
+    }
+
+    @Test void palavras() { confere(0, 94, 91); }
+    @Test void palavrasComVozGrave() { confere(1, 90, 85); }
+    @Test void silabasDeOutraPessoa() { confere(2, 85, 91); }
+    @Test void silabasDeOutraPessoaComVozGrave() { confere(3, 83, 90); }
 }

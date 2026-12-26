@@ -74,26 +74,26 @@ public final class Pinyin {
     }
 
     /** "mu4tou5" -> "mùtou"; mantém espaços e apóstrofo do original */
-    public static String pretty(String py) { return write(py, true); }
+    public static String pretty(String py) { return String.join("", write(py, true)); }
+
+    /** as sílabas de pretty(), cada uma com o espaço ou o apóstrofo que vem antes: "shi2er4 gen1" -> "shí", "'èr", " gēn" */
+    public static List<String> pieces(String py) { return write(py, true); }
 
     /** "lv4bao3shi2" -> "lübaoshi": como pretty(), sem as marcas de tom (o ü continua ü) */
-    public static String noTones(String py) { return write(py, false); }
+    public static String noTones(String py) { return String.join("", write(py, false)); }
 
-    private static String write(String py, boolean tones) {
+    private static List<String> write(String py, boolean tones) {
         String s = py.replace("u:", "ü").replace("v", "ü");   // os índices do matcher são deste texto, não do original
-        StringBuilder out = new StringBuilder();
+        List<String> out = new ArrayList<>();
         Matcher m = SYL.matcher(s);
         int last = 0;
         while (m.find()) {
-            out.append(s, last, m.start());
             // sílaba grudada na anterior que começa com a, e ou o leva apóstrofo: shí'èr (十二), não shíèr
-            if (m.start() == last && last > 0 && "aeoAEO".indexOf(m.group(1).charAt(0)) >= 0) out.append('\'');
-            out.append(mark(m.group(1), tones ? Integer.parseInt(m.group(2)) : 0));
+            String before = m.start() == last && last > 0 && "aeoAEO".indexOf(m.group(1).charAt(0)) >= 0 ? "'" : s.substring(last, m.start());
+            out.add(before + mark(m.group(1), tones ? Integer.parseInt(m.group(2)) : 0));
             last = m.end();
         }
-        out.append(s.substring(last));
-        return out.toString();
+        if (last < s.length()) out.add(s.substring(last));
+        return out;
     }
-
-    public static final String[] TONE_NAME = {"livre", "1º tom", "2º tom", "3º tom", "4º tom", "neutro"};
 }

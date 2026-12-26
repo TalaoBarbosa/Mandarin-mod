@@ -18,6 +18,8 @@ public final class VoiceGate {
     static final int NEED = 5, WINDOW = 15;
     /** barulho contínuo por tantos quadros também vale: sussurro ou voz muito rouca não têm altura que se meça */
     static final int LOUD_RUN = 40;
+    /** o que já chia assim que o microfone abre (nestes quadros) é o ruído de fundo, não um sussurro */
+    static final int OPENING = 30;
     /** folga antes do primeiro quadro com voz: a consoante sem voz (sh, t, x…) vem antes */
     static final int LEAD = 15;
 
@@ -38,6 +40,8 @@ public final class VoiceGate {
         voiced[slot] = v;
         if (v) voicedCount++;
         loudRun = loud ? loudRun + 1 : 0;
+        // há microfone que abre mandando zeros: o ruído de fundo começava em zero, e o chiado virava uma fala sem fim
+        if (start < 0 && voicedCount < NEED && loudRun >= LOUD_RUN && n - loudRun < OPENING) { noise = rms; loudRun = 0; }
         if (start < 0 && (voicedCount >= NEED || loudRun >= LOUD_RUN)) {
             int first = n;
             if (voicedCount >= NEED) { for (int k = 0; k < WINDOW && k <= n; k++) if (voiced[(n - k) % WINDOW]) first = n - k; }

@@ -5,33 +5,18 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Confere se cada sílaba saiu no tom esperado, pela curva da voz.
+ * Confere se cada sílaba saiu no tom esperado, pela curva da voz: mede cada uma, passa para o juiz (ToneModel) e
+ * transforma o que ele ouviu em cor, desenho e explicação.
  *
  * Não depende de quão agudo ou grave a pessoa falou (nem de calibração): no jogo a mesma pessoa fala uma palavra
- * gritando e a seguinte baixinho, e a altura média muda mais de uma oitava de uma tentativa para a outra. O que vale é
- *  - a FORMA da curva de cada sílaba (reta, sobe, desce e sobe, cai), comparada com moldes medidos em gravações de
- *    nativos, cada molde colocado na altura que melhor encaixa;
- *  - a ALTURA de cada sílaba em relação às outras da mesma palavra: o "registro" da fala sai das sílabas cuja forma
- *    bate com o tom pedido (as âncoras), e as regras de altura são aplicadas em volta dele, descontando que a voz de
- *    qualquer pessoa desce um pouco ao longo da frase.
- * Palavra de uma sílaba só tem forma: vale o molde que encaixa melhor.
+ * gritando e a seguinte baixinho, e a altura média muda mais de uma oitava de uma tentativa para a outra. O que vale é a
+ * forma da curva de cada sílaba e a altura dela em relação às outras da mesma palavra.
  *
- * Medido com 7.700 palavras ditas por nativos (pesando os tons das palavras do mod): 96% das certas passam, e 79% das
- * trocas de um tom são pegas; as mesmas vozes a 125 Hz, 96% e 77%. Com as 115 pronúncias que vêm no mod, 98 a 99% passam
- * (voz normal, baixa ou com pausas) e 85% das trocas são pegas. Quem mexer aqui roda NativosTest e TonsDeNativosTest: uma
- * regra que pega mais erro quase sempre recusa mais gente que falou certo, e perder o item falando certo é o pior.
+ * Quem mexer aqui, ou nos números de tons.txt, roda NativosTest e TonsDeNativosTest: pegar mais erro quase sempre recusa
+ * mais gente que falou certo, e perder o item falando certo é o pior.
  */
 public final class ToneCheck {
     private ToneCheck() {}
-
-    public static final class Feats {
-        public double head, tail, mn, mx, rng, imn, imx, rise, fall, dip, level;
-        /** queda medida no contorno inteiro (sem cortar o começo vozeado): ajuda no 4º tom depois de m, n, l, w… */
-        public double fallFull, imxFull;
-        public int n;
-        /** a curva alisada da sílaba inteira, em semitons em relação à referência da conta (para desenhar) */
-        public double[] curve;
-    }
 
     /** NONE = não conferido (neutro, livre) ou sem voz para medir; BAD = errado; ROUGH = aceito, mas não saiu limpo; GOOD = certo */
     public enum Grade { NONE, BAD, ROUGH, GOOD }
@@ -40,11 +25,11 @@ public final class ToneCheck {
      * Uma sílaba.
      * curve = a voz, em semitons acima ou abaixo do registro da palavra (vazia se não deu para medir, ou se o 3º tom saiu
      * rouco de tão fundo);
-     * shape = quanto a curva foge do molde do tom pedido (desvio em semitons, com o molde na melhor altura);
-     * rival / rivalShape = o outro tom cujo molde encaixa melhor, e quanto foge dele;
+     * rival = o outro tom que chegou mais perto (0 = nenhum, a voz reta), e doubt = quanto: até 0, o pedido explica melhor
+     * a voz; 1 é o limite para passar;
      * height = quanto a sílaba ficou acima (+) ou abaixo (−) de onde devia, em relação às outras sílabas.
      */
-    public record SylResult(Pinyin.Syl syl, int expected, Grade grade, String why, double[] curve, double shape, int rival, double rivalShape, double height) {
+    public record SylResult(Pinyin.Syl syl, int expected, Grade grade, String why, double[] curve, int rival, double doubt, double height) {
         public boolean ok() { return grade != Grade.BAD; }
         /** conferida (tom 1 a 4) mas sem voz bastante para medir */
         public boolean unmeasured() { return expected >= 1 && expected <= 4 && grade == Grade.NONE; }
@@ -62,6 +47,9 @@ public final class ToneCheck {
      * checked / measured = quantas sílabas têm tom para conferir, e em quantas deu para medir a voz.
      */
     public record Result(boolean ok, List<SylResult> syls, double medianHz, int voiced, int checked, int measured) {
+        /** errou, mas por muito pouco em todas as sílabas erradas */
+        boolean near() { return !ok && syls.stream().allMatch(s -> s.ok() || s.doubt() < NEAR); }
+
         public String summary() {
             StringBuilder b = new StringBuilder();
             for (SylResult s : syls) {
@@ -85,8 +73,8 @@ public final class ToneCheck {
                 if (b.length() > 0) b.append("; ");
                 b.append(Pinyin.mark(s.syl().base(), s.syl().tone()));
                 if (s.unmeasured() || s.curve().length == 0) { b.append(s.unmeasured() ? " sem medida" : " rouca"); continue; }
-                b.append(String.format(java.util.Locale.ROOT, " forma %.1f (tom %d: %.1f) altura %+.1f, %d pontos, de %+.1f a %+.1f",
-                        s.shape(), s.rival(), s.rivalShape(), s.height(), s.curve().length, s.curve()[0], s.curve()[s.curve().length - 1]));
+                b.append(String.format(java.util.Locale.ROOT, " %s a %.0f%% do limite, altura %+.1f, %d pontos, de %+.1f a %+.1f",
+                        s.rival() == 0 ? "reta" : "tom " + s.rival(), 100 * Math.max(0, s.doubt()), s.height(), s.curve().length, s.curve()[0], s.curve()[s.curve().length - 1]));
             }
             return b.toString();
         }
@@ -96,19 +84,20 @@ public final class ToneCheck {
 
     // ------------------------------------------------------------ moldes
 
-    /** pontos de cada molde */
-    static final int P = 9;
+    /** pontos de cada curva */
+    static final int P = ToneModel.P;
     /**
-     * A curva média de cada tom nas gravações de nativos, em semitons em relação ao registro da palavra:
+     * O desenho de cada tom, em semitons em relação ao registro da palavra: a curva típica de uma nativa que fala devagar e
+     * com cuidado (a mediana de 11 mil sílabas dela, já desenhadas por este código: a voz de quem acerta cai em cima). É o
+     * alvo que se mostra; quem julga é o ToneModel, que sabe quanto cada tom muda ao lado dos outros.
      * MOLD[tom][posição][ponto], posição 0 = palavra de uma sílaba, 1 = última sílaba, 2 = sílaba do meio.
-     * O 2º tom começa baixo e só sobe na segunda metade; o 3º desce e sobe; o 4º do fim da palavra cai menos.
      */
     static final double[][][] MOLD = {
             {},
-            {{4.3, 4.1, 4.0, 4.0, 4.0, 4.0, 3.8, 3.7, 3.9}, {3.9, 4.0, 4.0, 4.0, 4.0, 3.9, 3.9, 4.0, 4.1}, {2.8, 2.6, 2.6, 2.5, 2.5, 2.5, 2.4, 2.2, 2.0}},
-            {{-4.0, -4.3, -4.4, -4.1, -3.4, -1.9, 0.4, 2.4, 3.6}, {-2.7, -3.7, -3.9, -3.7, -3.2, -2.0, -0.5, 1.3, 2.6}, {-2.8, -3.0, -2.9, -2.6, -2.0, -1.1, 0.3, 1.9, 3.1}},
-            {{-2.5, -3.9, -4.7, -5.4, -5.9, -5.6, -4.2, -1.4, 0.0}, {-2.4, -3.8, -5.0, -5.4, -5.5, -5.0, -3.8, -1.9, -0.8}, {-1.9, -3.0, -3.9, -4.5, -5.0, -4.8, -4.0, -2.8, -2.2}},
-            {{4.2, 3.9, 3.4, 2.4, 1.5, 0.2, -0.9, -1.4, -1.9}, {2.4, 2.3, 2.5, 2.4, 2.0, 1.3, 0.3, -0.6, -1.4}, {4.8, 4.3, 3.6, 2.7, 1.3, 0.1, -1.2, -2.1, -2.7}},
+            {{4.4, 4.2, 4.1, 3.9, 3.9, 3.8, 3.8, 3.7, 3.8}, {4.6, 4.2, 4.0, 4.0, 4.0, 3.9, 3.9, 3.9, 4.0}, {4.6, 4.2, 4.1, 4.1, 4.1, 4.2, 4.3, 4.2, 3.8}},
+            {{-1.9, -3.5, -4.0, -4.0, -3.6, -2.7, -0.8, 1.3, 3.1}, {-2.3, -3.8, -4.1, -4.0, -3.6, -2.7, -1.1, 0.4, 1.4}, {-2.0, -3.3, -3.6, -3.4, -2.7, -1.5, 0.2, 1.6, 1.9}},
+            {{-0.8, -3.0, -4.7, -5.6, -6.1, -6.0, -5.1, -2.6, -0.6}, {-2.6, -4.0, -4.6, -4.9, -5.2, -5.2, -5.0, -4.6, -3.8}, {-0.5, -1.7, -2.6, -3.6, -4.3, -4.8, -5.0, -5.0, -5.0}},
+            {{6.0, 5.5, 5.0, 3.8, 2.0, -0.1, -2.2, -3.5, -3.9}, {5.0, 4.3, 3.5, 2.4, 0.9, -0.6, -1.9, -2.6, -2.9}, {6.4, 5.7, 4.9, 3.5, 1.4, -0.7, -2.3, -3.1, -3.7}},
     };
 
     /** posição da sílaba k numa palavra de n: 0 = sozinha, 1 = a última, 2 = no meio */
@@ -136,16 +125,9 @@ public final class ToneCheck {
         return o;
     }
 
-    /** encaixa o molde do tom na curva (P pontos): devolve {a altura que melhor encaixa, o desvio que sobra} */
-    static double[] fit(double[] c, int tone, int pos) {
-        double[] m = MOLD[tone][pos];
-        double off = 0;
-        for (int i = 0; i < P; i++) off += c[i] - m[i];
-        off /= P;
-        double s = 0;
-        for (int i = 0; i < P; i++) { double x = c[i] - m[i] - off; s += x * x; }
-        return new double[]{off, Math.sqrt(s / P)};
-    }
+    /** a altura em que o molde do tom encaixa melhor na curva */
+    private static double height(double[] curve, int tone, int pos) { return mean(resample(curve, P)) - mean(MOLD[tone][pos]); }
+    private static double mean(double[] a) { return Arrays.stream(a).average().orElse(0); }
 
     static double median(double[] v) {
         double[] a = v.clone();
@@ -153,58 +135,28 @@ public final class ToneCheck {
         return a.length % 2 == 1 ? a[a.length / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
     }
 
-    private static String like(int tone) {
+    /** o que saiu no lugar do tom e */
+    private static String heard(int e, int tone) {
         return switch (tone) {
-            case 1 -> "ficou reto (como 1º tom)";
+            case ToneModel.FLAT -> switch (e) { case 2 -> "não subiu"; case 4 -> "não caiu"; default -> "não ficou baixo"; };
+            case 1 -> e == 3 ? "ficou alto e reto (como 1º tom)" : "ficou reto (como 1º tom)";
             case 2 -> "subiu (como 2º tom)";
-            case 3 -> "desceu e subiu (como 3º tom)";
-            default -> "caiu (como 4º tom)";
+            case 3 -> e == 4 ? "começou baixo (como 3º tom)" : "ficou baixo (como 3º tom)";
+            default -> e == 3 ? "caiu do alto (como 4º tom)" : "caiu (como 4º tom)";
         };
     }
 
-    /** palavra de uma sílaba: o molde pedido pode fugir da curva até isto a mais que o melhor dos outros três */
-    static final double SINGLE_MARGIN = 0.6;
-    /**
-     * 4º tom que cai pouco: o molde reto do 1º pode encaixar melhor, mas se a curva foge do molde do 4º menos que isto ela
-     * caiu, e no desenho está em cima dele: vale. Voz reta foge dele 2 semitons ou mais.
-     */
-    static final double FALLS = 1.7;
-    /**
-     * 2º tom sozinho: nos nativos a voz desce um pouco antes de subir, e o molde do 3º pode encaixar melhor (era assim em 1
-     * de cada 4). Mas o 2º acaba bem mais agudo do que começou, e o 3º só volta para perto do começo: se acabou tantos
-     * semitons acima, a folga para o molde do 3º é maior.
-     */
-    static final double ENDS_ABOVE = 2.5, SECOND_MARGIN = 1.3;
-    /** com outras sílabas: uma sílaba cuja forma está até isto do melhor molde serve de âncora do registro */
-    static final double ANCHOR_MARGIN = 0.8;
-    /** com outras sílabas: passou nas regras, mas outro molde encaixa melhor por mais que isto: não vale */
-    static final double VETO = 2.0;
-    /** as regras de altura (fits) foram ajustadas com a referência um pouco acima do registro */
-    static final double UP = 1.0;
-    /** passou, mas outro molde encaixa melhor por mais que isto: "raspando" */
-    static final double ROUGH_MARGIN = 0.3;
-    /**
-     * com outras sílabas: a sílaba pode ficar até isto (semitons) acima ou abaixo de onde devia em relação às outras.
-     * Entre 3,5 e 5 os mesmos nativos passam; com 3,5 mais trocas são pegas.
-     */
-    static final double HEIGHT_MAX = 3.5;
-    /** passou, mas ficou mais que isto fora da altura: "raspando" */
-    static final double ROUGH_HEIGHT = 2.5;
-    /** o 2º tom que começa baixo só é tomado por 3º se outro molde encaixa melhor por mais que isto: depois de um 1º ou de um 4º tom ele começa baixo mesmo */
-    static final double LOW_SECOND = 1.0;
-    /** 3º tom no meio da palavra é baixo e quase reto: se está mesmo baixo (média abaixo disto), a forma não o deixa "raspando" */
-    static final double DEEP = -2.5;
+    /** passou, mas outro tom gastou mais que isto da folga dele: "raspando" */
+    static final double ROUGH = 0.25;
+    /** não passou, mas o outro tom só gastou isto da folga dele: foi por pouco */
+    private static final double NEAR = 1.25;
     /**
      * A voz desce sozinha ao longo da frase: tantos semitons por sílaba em volta do meio dela, até DECLINE_MAX no total.
-     * Sem descontar isso, mais da metade das palavras de 4 sílabas ditas por nativos era recusada.
+     * Descontado no desenho, para o mesmo tom aparecer na mesma altura em todas as sílabas.
      */
     static final double DECLINE = 1.2, DECLINE_MAX = 3.6;
-    /**
-     * Uma sílaba com tom e, depois, uma neutra (木头): sozinha, a primeira não tem com que comparar a altura, mas a neutra
-     * mostra. Depois de um 3º tom ela sai mais aguda; se saiu tantos semitons mais grave, o 3º não ficou baixo. Depois de
-     * um 1º ou 4º ela sai bem mais grave.
-     */
-    static final double LIGHT_BELOW = 4, LIGHT_ABOVE = 2;
+    /** depois de um 1º ou de um 4º tom a sílaba leve sai bem mais grave: se saiu tantos semitons mais aguda, vale o aviso */
+    static final double LIGHT_ABOVE = 2;
     static final int LIGHT_POINTS = 4;
 
     /** quanto a sílaba k de n fica, naturalmente, acima (+) ou abaixo (−) do registro da frase */
@@ -240,90 +192,6 @@ public final class ToneCheck {
         return out;
     }
 
-    public static Feats feats(double[] segHz, double ref, String base) {
-        if (segHz.length < 5) return null;
-        Feats F0 = new Feats();
-        double[] c = new double[segHz.length];
-        for (int i = 0; i < c.length; i++) c[i] = st(segHz[i], ref);
-        c = longestRun(c);
-        if (c.length < 5) return null;
-        c = smooth(c);
-        F0.curve = c;
-        {
-            int nn = c.length, qq = Math.max(2, nn / 5), im = 0;
-            for (int i = 0; i < Math.max(2, (int) (nn * 0.6)); i++) if (c[i] > c[im]) im = i;
-            F0.fallFull = c[im] - mean(c, nn - qq, nn); F0.imxFull = (double) im / (nn - 1);
-        }
-        double a = Pinyin.sonorantStart(base) ? 0.25 : 0.1;
-        double[] core = Arrays.copyOfRange(c, (int) (c.length * a), c.length);
-        if (core.length < 4) core = c;
-        int n = core.length, q = Math.max(2, n / 5);
-        Feats F = F0;
-        F.n = n;
-        F.head = mean(core, 0, q); F.tail = mean(core, n - q, n);
-        int imn = 0, imx = 0;
-        for (int i = 1; i < n; i++) { if (core[i] < core[imn]) imn = i; if (core[i] > core[imx]) imx = i; }
-        F.mn = core[imn]; F.mx = core[imx]; F.rng = F.mx - F.mn;
-        F.imn = (double) imn / (n - 1); F.imx = (double) imx / (n - 1);
-        double minEarly = Double.MAX_VALUE, maxEarly = -Double.MAX_VALUE;
-        for (int i = 0; i < Math.max(2, (int) (n * 0.7)); i++) minEarly = Math.min(minEarly, core[i]);
-        for (int i = 0; i < Math.max(2, (int) (n * 0.6)); i++) maxEarly = Math.max(maxEarly, core[i]);
-        F.rise = F.tail - minEarly; F.fall = maxEarly - F.tail;
-        F.dip = Math.min(F.head, F.tail) - F.mn;
-        F.level = mean(core, 0, n);
-        return F;
-    }
-
-    /** a voz acaba bem mais aguda do que começou? */
-    private static boolean endsAbove(double[] c) { double[] r = resample(c, P); return r[P - 1] - Math.max(r[0], r[1]) >= ENDS_ABOVE; }
-
-    static double mean(double[] a, int s, int e) { double t = 0; for (int i = s; i < e; i++) t += a[i]; return t / Math.max(1, e - s); }
-
-    /**
-     * A sílaba é compatível com o tom e? null = sim; senão, o que saiu.
-     * @param fin última sílaba da palavra
-     * @param nextNeutral a próxima sílaba é neutra (石头, 绳子): aí o 2º tom continua subindo nela e pode começar baixo
-     * @param gap quanto o molde pedido encaixa pior que o melhor dos outros (negativo = é o que melhor encaixa)
-     * @param tol maior que 1 deixa mais leniente
-     */
-    static String fits(int e, Feats F, boolean fin, boolean nextNeutral, double gap, double tol) {
-        if (e == 0 || e == 5 || F == null) return null;
-        double m = tol * (fin ? 1.0 : 1.35);
-        double lv = F.level, rise = F.rise, fall = F.fall, dip = F.dip, imn = F.imn, imx = F.imx, mn = F.mn, rng = F.rng, head = F.head, tail = F.tail;
-        switch (e) {
-            case 1 -> {
-                if (rise > 3.0 * m && imx > 0.6) return "subiu (como 2º tom)";
-                if (fall > 4.0 * m && imn > 0.6) return "caiu (como 4º tom)";
-                if (dip > 3.0 * m) return "afundou (como 3º tom)";
-                if (lv < -3.5 * tol) return "ficou baixo";
-                return null;
-            }
-            case 2 -> {
-                if (mn < -5.5 * tol && imn > 0.25 && imn < 0.8 && dip > 1.5 * m) return "afundou (como 3º tom)";
-                if (!nextNeutral && gap > LOW_SECOND * tol && tail < -1.5 * tol && lv < -2.5 * tol) return "ficou baixo (como 3º tom)";
-                if (rise >= 1.5 / m && imx > 0.5) return null;
-                if (fall > 2.5 * m && imx < 0.4) return "caiu (como 4º tom)";
-                return fin ? "não subiu" : null;
-            }
-            case 3 -> {
-                if (mn <= -5.0 / tol && imn > 0.15) return null;  // um ponto bem baixo (e não só no começo) define o 3º tom
-                if (rise >= 2.5 * m && imx > 0.6 && tail >= -0.5 && dip < 1.5) return "subiu (como 2º tom)";
-                if (lv <= -2.5 / tol || mn <= -4.0 / tol || (dip >= 1.5 / m && imn >= 0.15 && imn <= 0.85)) return null;
-                if (fall > 2.5 * m && imx < 0.4 && head > 1.0) return "caiu do alto (como 4º tom)";
-                if (rng < 2.5 && lv > 0.5) return "ficou alto e reto (como 1º tom)";
-                return fin ? "não ficou baixo" : null;
-            }
-            case 4 -> {
-                if (fall >= 1.5 / m && imx < 0.6) return null;
-                if (F.fallFull >= 2.0 / m && F.imxFull < 0.6) return null;
-                if (rise > 1.5 * m && imx > 0.6) return "subiu (como 2º tom)";
-                if (head - tail >= 1.0 / m || fall >= 1.0 / m) return null;
-                return "não caiu";
-            }
-            default -> { return null; }
-        }
-    }
-
     /**
      * Confere os tons de uma palavra falada.
      * @param f a altura da voz (Hz por quadro de 10 ms, 0 onde não há voz; veja Pitch.clean); @param rms o volume de cada quadro
@@ -348,15 +216,12 @@ public final class ToneCheck {
             for (int[] c : cuts) for (int i = c[0]; i < c[1]; i++) if (f[i] > 0) voiced++;
         }
         if (voiced == 0) {   // nenhuma voz no trecho: nada foi conferido (quem chama decide o que fazer com isso)
-            for (int i = 0; i < n; i++) res.add(new SylResult(syls.get(i), exp[i], Grade.NONE, "", new double[0], 0, 0, 0, 0));
+            for (int i = 0; i < n; i++) res.add(new SylResult(syls.get(i), exp[i], Grade.NONE, "", new double[0], 0, 0, 0));
             return new Result(true, res, med, 0, checked, 0);
         }
 
-        // 1) a curva de cada sílaba (em semitons sobre a mediana da fala) e como cada molde encaixa nela
-        double[][] seg = new double[n][], curve = new double[n][];
-        double[] off = new double[n], mine = new double[n], rivalFit = new double[n];
-        int[] rival = new int[n];
-        boolean[] has = new boolean[n];
+        // 1) a curva de cada sílaba, em semitons sobre a mediana da fala
+        double[][] seg = new double[n][], curve = new double[n][], points = new double[n][];
         int measured = 0;
         for (int k = 0; k < n; k++) {
             int s = cuts[k][0], e = cuts[k][1], L = e - s;
@@ -365,67 +230,62 @@ public final class ToneCheck {
             double loud = 0;
             for (int i = s; i < e; i++) loud = Math.max(loud, rms[i]);
             int cnt = 0;
-            double[] c0 = new double[Math.max(0, e2 - s2)];
-            for (int i = s2; i < e2; i++) if (f[i] > 0 && rms[i] >= OWN_FLOOR * loud) c0[cnt++] = f[i];
-            seg[k] = Arrays.copyOf(c0, cnt);
-            Feats F = cnt < MIN_POINTS ? null : feats(seg[k], med, syls.get(k).base());
-            curve[k] = F == null ? new double[0] : F.curve;
-            if (F == null || exp[k] < 1 || exp[k] > 4) continue;
-            double[] c = resample(F.curve, P);
-            rivalFit[k] = Double.MAX_VALUE;
-            for (int t = 1; t <= 4; t++) {
-                double[] ft = fit(c, t, pos(k, n));
-                if (t == exp[k]) { off[k] = ft[0] - decline(k, n); mine[k] = ft[1]; }
-                else if (ft[1] < rivalFit[k]) { rivalFit[k] = ft[1]; rival[k] = t; }
-            }
+            double[] c = new double[Math.max(0, e2 - s2)];
+            for (int i = s2; i < e2; i++) if (f[i] > 0 && rms[i] >= OWN_FLOOR * loud) c[cnt++] = st(f[i], med);
+            seg[k] = Arrays.copyOf(c, cnt);
+            curve[k] = longestRun(seg[k]);
+            if (cnt < MIN_POINTS || curve[k].length < 5) { curve[k] = new double[0]; continue; }
+            curve[k] = smooth(curve[k]);
             if (creaky && k == n - 1) continue;
-            has[k] = true; measured++;
+            points[k] = resample(curve[k], P);
+            if (exp[k] >= 1 && exp[k] <= 4) measured++;
         }
 
-        // 2) o registro da fala: a altura que põe os moldes das âncoras em cima das curvas delas
-        int anchors = 0;
-        double[] votes = new double[measured];
-        for (int k = 0, i = 0; k < n; k++) if (has[k] && mine[k] - rivalFit[k] <= ANCHOR_MARGIN * tol) { votes[i++] = off[k]; anchors++; }
-        if (anchors == 0) for (int k = 0, i = 0; k < n; k++) if (has[k]) { votes[i++] = off[k]; anchors++; }   // nenhuma forma bate: vale a de todas
-        double reg = anchors == 0 ? 0 : median(Arrays.copyOf(votes, anchors));
-        double ref = med * Math.pow(2, (reg + UP) / 12);
+        // 2) o que o juiz ouviu
+        double shrink = ToneModel.shrink(points);
+        ToneModel.Syl[] in = new ToneModel.Syl[n];
+        for (int k = 0; k < n; k++) {
+            if (points[k] != null) for (int i = 0; i < P; i++) points[k][i] *= shrink;
+            for (int i = 0; i < curve[k].length; i++) curve[k][i] *= shrink;
+            in[k] = new ToneModel.Syl(syls.get(k).tone(), exp[k], Pinyin.sonorantStart(syls.get(k).base()), points[k], curve[k].length, k + 1 < n ? cuts[k + 1][0] - cuts[k][1] : 0);
+        }
+        ToneModel.Heard[] heard = ToneModel.judge(in, tol);
 
-        // 3) o veredito de cada sílaba
+        // 3) onde desenhar: na altura em que as sílabas certas (ou todas, se nenhuma está) caem em cima dos moldes delas
+        double reg = register(curve, exp, heard, true);
+        if (Double.isNaN(reg)) reg = register(curve, exp, heard, false);
+        if (Double.isNaN(reg)) reg = 0;
+
+        // 4) a cor e a explicação de cada uma
         boolean all = true;
         int lightHigh = -1;
         for (int k = 0; k < n; k++) {
-            double[] c = curve[k].clone();
+            double[] c = curve[k];
             double at = reg + decline(k, n);
-            for (int i = 0; i < c.length; i++) c[i] -= at;   // para desenhar: em relação ao registro da palavra
+            for (int i = 0; i < c.length; i++) c[i] -= at;
+            Pinyin.Syl syl = syls.get(k);
+            int e = exp[k];
             // o 3º tom que racha no fundo está certo, mesmo sem dar para medir
-            if (creaky && k == n - 1 && exp[k] == 3) { res.add(new SylResult(syls.get(k), exp[k], Grade.GOOD, "", c, 0, 0, 0, 0)); measured++; continue; }
-            if (!has[k]) { res.add(new SylResult(syls.get(k), exp[k], k == lightHigh ? Grade.ROUGH : Grade.NONE, k == lightHigh ? LIGHT_HIGH : "", c, 0, 0, 0, 0)); continue; }
-            double gap = mine[k] - rivalFit[k];
-            String why;
-            Feats F = feats(seg[k], ref * Math.pow(2, decline(k, n) / 12), syls.get(k).base());
-            boolean light = k + 1 < n && syls.get(k + 1).tone() == 5;
-            if (n == 1) why = gap > (exp[k] == 2 && rival[k] == 3 && endsAbove(c) ? SECOND_MARGIN : SINGLE_MARGIN) * tol && !(exp[k] == 4 && mine[k] <= FALLS * tol) ? like(rival[k]) : null;
-            else {
-                why = fits(exp[k], F, k == n - 1, light, gap, tol);
-                if (why == null && gap > VETO * tol) why = like(rival[k]);
-                double up = off[k] - reg;
-                // exagerar para o lado certo não é erro: 1º tom bem alto, 4º que cai de bem alto, 3º bem fundo
-                boolean over = up > 0 ? exp[k] == 1 || exp[k] == 4 : exp[k] == 3;
-                if (why == null && measured >= 2 && !over && Math.abs(up) > HEIGHT_MAX * tol) why = (up < 0 ? "ficou baixo" : "ficou alto") + NEIGHBOURS;
-            }
-            // 3º tom no fim: a voz desceu e rachou lá embaixo. O que se mede é só a descida, e parecia um 4º
-            if (why != null && why.startsWith("caiu") && exp[k] == 3 && n > 1 && k == n - 1 && Syllables.creakyTail(f, rms, cuts[0][0], cuts[k][1])) why = null;
-            // uma sílaba só para conferir, e a leve logo depois: a altura dela diz onde ficou a primeira
-            double step = light && measured == 1 && seg[k + 1].length >= LIGHT_POINTS ? st(Pitch.median(seg[k + 1]), Pitch.median(seg[k])) : 0;
-            if (why == null && exp[k] == 3 && step < -LIGHT_BELOW * tol) why = "não ficou baixo";
-            double h = off[k] - reg;
-            boolean roughShape = gap > ROUGH_MARGIN && !(n > 1 && exp[k] == 3 && F.level <= DEEP), roughHeight = n > 1 && measured >= 2 && Math.abs(h) > ROUGH_HEIGHT;
-            Grade g = why != null ? Grade.BAD : roughShape || roughHeight ? Grade.ROUGH : Grade.GOOD;
-            if (g == Grade.ROUGH) why = roughShape ? "quase " + like(rival[k]) : (h < 0 ? "um pouco baixo" : "um pouco alto") + NEIGHBOURS;
-            res.add(new SylResult(syls.get(k), exp[k], g, why == null ? "" : why, c, mine[k], rival[k], rivalFit[k], off[k] - reg));
+            if (creaky && k == n - 1 && e == 3) { res.add(new SylResult(syl, e, Grade.GOOD, "", c, 0, 0, 0)); measured++; continue; }
+            ToneModel.Heard h = heard[k];
+            if (h == null) { res.add(new SylResult(syl, e, k == lightHigh ? Grade.ROUGH : Grade.NONE, k == lightHigh ? LIGHT_HIGH : "", c, 0, 0, 0)); continue; }
+            // 3º tom no fim: a voz desceu e rachou lá embaixo. O que se mede é só a descida, e parece um 4º
+            boolean cracked = e == 3 && h.heard() == 4 && n > 1 && k == n - 1 && Syllables.creakyTail(f, rms, cuts[0][0], cuts[k][1], -1);
+            Grade g = h.heard() != e && !cracked ? Grade.BAD : h.doubt() > ROUGH && !cracked ? Grade.ROUGH : Grade.GOOD;
+            String why = g == Grade.GOOD ? "" : h.onlyHeight() ? (h.height() < 0 ? "ficou baixo" : "ficou alto") + NEIGHBOURS : heard(e, g == Grade.BAD ? h.heard() : h.rival());
+            res.add(new SylResult(syl, e, g, g == Grade.ROUGH ? "quase: " + why : why, c, g == Grade.BAD ? h.heard() : h.rival(), h.doubt(), h.height()));
             if (g == Grade.BAD) all = false;
-            else if ((exp[k] == 1 || exp[k] == 4) && step > LIGHT_ABOVE * tol) lightHigh = k + 1;
+            // a sílaba leve logo depois
+            else if ((e == 1 || e == 4) && k + 1 < n && syls.get(k + 1).tone() == 5 && seg[k + 1].length >= LIGHT_POINTS && median(seg[k + 1]) - median(seg[k]) > LIGHT_ABOVE * tol) lightHigh = k + 1;
         }
         return new Result(all, res, med, voiced, checked, measured);
+    }
+
+    /** a altura do registro que põe as curvas em cima dos moldes; NaN = nenhuma sílaba serve */
+    private static double register(double[][] curve, int[] exp, ToneModel.Heard[] heard, boolean onlyRight) {
+        int n = exp.length;
+        double[] v = new double[n]; int c = 0;
+        for (int k = 0; k < n; k++) if (heard[k] != null && (!onlyRight || heard[k].heard() == exp[k])) v[c++] = height(curve[k], exp[k], pos(k, n)) - decline(k, n);
+        return c == 0 ? Double.NaN : median(Arrays.copyOf(v, c));
     }
 }

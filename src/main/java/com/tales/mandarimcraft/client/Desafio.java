@@ -12,6 +12,8 @@ import com.tales.mandarimcraft.core.Word;
 import com.tales.mandarimcraft.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
@@ -141,7 +143,7 @@ public final class Desafio {
         if (cur == null || cur.c.id() != c.id()) return;
         Quadro q = new Quadro();
         q.icon = panel.icon; q.title = Text.literal("Cancelado, sem perder nada");
-        q.lines = List.of(Text.literal(c.gone() ? "O item saiu do inventário." : "O mod foi pausado neste mundo."));
+        q.lines = List.of(Text.literal(c.gone() ? "O item saiu do inventário." : "Esta pergunta não vale mais."));
         close();
         finish(q, 3000);
     }
@@ -190,7 +192,7 @@ public final class Desafio {
         Word w = Vocab.get(pending.word());
         if (w == null) { pending = null; return; }   // versão do mod diferente da do servidor
         waiting = Speech.failed() || Speech.ready() ? Calma.reason(mc, now) : Speech.status();
-        if (waiting != null) return;
+        if (waiting != null || Som.talking()) return;   // uma pronúncia ainda tocando entraria no microfone
         cur = new Round(pending, w);
         pending = null;
         alive();
@@ -256,13 +258,13 @@ public final class Desafio {
         return q;
     }
 
-    private static void stake(Quadro q, Round r) { q.stakeLabel = "em jogo"; q.stake = r.c.stake() > 0 ? String.valueOf(r.c.stake()) : "nada"; }
+    private static void stake(Quadro q, Round r) { q.stakeLabel = "em jogo"; q.stake = r.c.stake(); }
 
     // ------------------------------------------------------------ resultado
 
     private static void onDone(Listening.Done d) {
         Verdict v = d.verdict();
-        if (d.mute()) { broken("O microfone só mandou silêncio", "Libere o microfone para o Minecraft no sistema."); return; }
+        if (d.mute()) { broken("O microfone só mandou silêncio", "Ele está mudo, ou bloqueado para o Minecraft no sistema?"); return; }
         if (v.tones() != null) Progresso.judged(v.tones());
         if (v.outcome() == Outcome.ERROR) {   // não gasta tentativa: ouve de novo uma vez e, se repetir, desiste
             if (++cur.errors > 1) broken("Tive um erro ao analisar a fala", "Não foi você (veja o logs/latest.log)."); else again(d, true, 2000);
@@ -271,7 +273,7 @@ public final class Desafio {
         if (v.pass()) { right(d); return; }
         cur.remind = v.syllablesOk() ? Advice.reminder(v.tones()) : "";
         if (!cur.remind.isEmpty() && !cur.count()) REMIND.put(cur.word.key, cur.remind);   // na quantidade ele fala do número
-        boolean soft = switch (v.outcome()) { case CLOSE, UNMEASURED, TIP, HALF -> true; default -> false; };
+        boolean soft = switch (v.outcome()) { case CLOSE, UNMEASURED, TIP, HALF, UNCLEAR -> true; default -> false; };
         if (soft && cur.free) { cur.free = false; again(d, true, 2800); }
         else if (cur.attempt <= cfg().retries) { cur.attempt++; again(d, false, v.syllablesOk() ? 2800 : 2400); }
         else wrong(d);
@@ -288,6 +290,7 @@ public final class Desafio {
             case UNMEASURED, TIP, HALF -> free ? "Quase! Esta não contou" : "Quase!";
             case SILENT -> "Mais uma chance:";   // a linha embaixo diz que não ouviu nada
             case ERROR -> "Esta não contou";
+            case UNCLEAR -> free ? "Esta não contou" : "Não entendi";
             default -> "Não foi essa";
         });
         outcome(q, d);
@@ -299,7 +302,7 @@ public final class Desafio {
 
     private static void right(Listening.Done d) {
         Quadro q = asked(Text.literal(cur.review() ? "✓ Lembrou!" : "✓ Acertou!"));
-        q.color = Hud.GREEN; q.stakeLabel = ""; q.stake = "";
+        q.color = Hud.GREEN; q.stakeLabel = ""; q.stake = 0;
         outcome(q, d); answer(q, d.verdict());
         REMIND.remove(cur.word.key);
         send(Payloads.RIGHT);
@@ -310,7 +313,8 @@ public final class Desafio {
     private static void wrong(Listening.Done d) {
         Quadro q = asked(Text.literal("✗ Não foi dessa vez"));
         q.color = Hud.RED;
-        if (cur.c.stake() > 0) q.stakeLabel = "perdeu"; else q.stakeLabel = q.stake = "";
+        q.stake = Math.min(cur.c.stake(), held(q.icon.getItem()));
+        q.stakeLabel = q.stake > 0 ? "perdeu" : "";
         outcome(q, d); answer(q, d.verdict());
         Som.effect(SoundEvents.ENTITY_VILLAGER_NO, 1.0f, 0.7f);
         if (!cur.count()) { say = cur.word.key; sayAt = now() + 900; }
@@ -318,12 +322,20 @@ public final class Desafio {
         finish(q, 6500);
     }
 
+    /** quantos destes ainda estão com ele: enquanto falava pode ter gastado ou guardado, e o servidor só tira o que está */
+    private static int held(Item item) {
+        ClientPlayerEntity me = MinecraftClient.getInstance().player;
+        if (me == null) return 0;
+        ItemStack cursor = me.currentScreenHandler.getCursorStack();
+        return me.getInventory().count(item) + (cursor.isOf(item) ? cursor.getCount() : 0);
+    }
+
     /** a linha que ele desenhou, a curva julgada e o que dizer */
     private static void outcome(Quadro q, Listening.Done d) {
         q.drawn = d.drawn();
         if (d.verdict().syllablesOk()) q.result = d.verdict().tones();
         q.advice(Advice.of(Vocab.lexicon(), cur.question, d.verdict()));
-        if (!cfg().live && q.result == null) q.syls = null;
+        if (!cfg().live) q.syls = q.result == null ? null : q.syls == null ? List.of() : q.syls;   // a curva julgada aparece sempre
     }
 
     private static void answer(Quadro q, Verdict v) { q.zh = cur.zh(); q.py = Quadro.colored(cur.py(), q.result); }

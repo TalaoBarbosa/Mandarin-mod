@@ -47,7 +47,7 @@ public final class Speech {
             String stamp = modelStamp();
             if (!Files.exists(ok) || stamp != null && !Files.readString(ok).equals(stamp)) {   // primeira vez, ou o mod veio com outro modelo
                 if (stamp == null) throw new IOException("este .jar veio sem o modelo de voz");
-                status = "preparando o reconhecimento de voz (só na primeira vez)";
+                status = "preparando a voz (só na primeira vez)";
                 deleteTree(dir);
                 unzipModel(dir);
                 Files.writeString(ok, stamp);

@@ -2,6 +2,8 @@ package com.tales.mandarimcraft.core;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class PinyinTest {
@@ -21,6 +23,7 @@ class PinyinTest {
         assertEquals("shí'èr", Pinyin.pretty("shi2er4"));
         assertEquals("mǎ'ān", Pinyin.pretty("ma3an1"));
         assertEquals("ma'an", Pinyin.noTones("ma3an1"));
+        assertEquals(List.of("shí", "'èr", " gēn"), Pinyin.pieces("shi2er4 gen1"), "no resultado cada sílaba tem a sua cor");
     }
 
     @Test void mudancasDeTom() {
@@ -35,7 +38,7 @@ class PinyinTest {
 
     /** 火把 escreve-se huǒbǎ e fala-se huóbǎ: o molde da 1ª sílaba sobe, mesmo sem ser conferida */
     @Test void oMoldeDoTerceiroAntesDeTerceiroSobe() {
-        java.util.List<Pinyin.Syl> s = Pinyin.parse("huo3ba3"); int[] e = Pinyin.expected("火把", s);
+        List<Pinyin.Syl> s = Pinyin.parse("huo3ba3"); int[] e = Pinyin.expected("火把", s);
         assertEquals(0, e[0]); assertEquals(2, Pinyin.shown(e[0], 3)); assertEquals(3, Pinyin.shown(e[1], 3));
         assertEquals(5, Pinyin.shown(5, 5)); assertEquals(0, Pinyin.shown(0, 2), "十 no meio do número: livre, sem molde");
     }

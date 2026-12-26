@@ -1,9 +1,12 @@
 package com.tales.mandarimcraft.core;
 
 import com.google.gson.JsonArray;
+import com.tales.mandarimcraft.core.SpeechEngine.Heard;
+import com.tales.mandarimcraft.core.SpeechEngine.Piece;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,6 +24,8 @@ public final class Quantity {
     /** a gramática do reconhecedor só para esta pergunta */
     public final String grammar;
     private final List<Said> longestFirst;
+    /** o que alguém diria: o número, com ou sem o classificador e com ou sem o nome; ou só o nome */
+    private final Set<String> sayable = new HashSet<>();
 
     public Quantity(Word w) {
         word = w;
@@ -29,13 +34,16 @@ public final class Quantity {
         List<Word.Form> nouns = new ArrayList<>(); nouns.add(null); nouns.addAll(w.forms);
         Set<String> phrases = new LinkedHashSet<>();
         List<Said> said = new ArrayList<>();
-        for (int k = 1; k <= 64; k++) {
+        // compara até 99: de quem diz 七十四根 (74) no lugar de 64, sem isso, sobraria um 十四根 (14)
+        for (int k = 1; k <= 99; k++) {
             for (boolean er : k == 2 ? new boolean[]{false, true} : new boolean[]{false}) {
                 String num = er ? "二" : Counting.zhCount(k);
                 String numTokens = String.join(" ", num.split(""));   // um caractere por palavra: todos estão no modelo
+                for (Word.Form noun : nouns) sayable.add(num + (noun == null ? "" : noun.recJoined()));
                 for (Word.Form mw : mws) for (Word.Form noun : nouns) {
                     String p = numTokens + " " + mw.zh() + (noun == null ? "" : " " + noun.rec());
-                    if (phrases.add(p)) said.add(new Said(k, mw, w.mw.contains(mw), er, noun, p.replace(" ", "")));
+                    if (k <= Rules.COUNT_MAX) phrases.add(p);
+                    said.add(new Said(k, mw, w.mw.contains(mw), er, noun, p.replace(" ", "")));
                 }
             }
         }
@@ -44,6 +52,37 @@ public final class Quantity {
         grammar = a.toString();
         said.sort(Comparator.comparingInt((Said s) -> s.joined().length()).reversed());
         longestFirst = said;
+        for (Said s : said) sayable.add(s.joined());
+        for (Word.Form f : w.forms) sayable.add(f.recJoined());
+    }
+
+    /** alguém diria isto? As frases da gramática só guiam o reconhecedor: dele também sai o que não existe (十九五根) */
+    boolean sayable(String heard) { return sayable.contains(heard); }
+
+    /** as sílabas que soam quase como 十 (shí) e estão na gramática por serem classificador ou nome: 三十个 saía 三只个 */
+    private static final String LIKE_TEN = "只支枝纸";
+
+    /** o que ele ouviu, com 十 no lugar de uma dessas, se só assim vira algo que alguém diria (três 只 é 三只, e fica) */
+    Heard tens(Heard h) {
+        String[] t = h.text().split(" ");
+        if (!sayable(h.joined())) for (int i = 0; i < t.length; i++) {
+            if (t[i].length() != 1 || !LIKE_TEN.contains(t[i])) continue;
+            String was = t[i]; t[i] = "十";
+            if (sayable(String.join("", t))) {
+                List<Piece> ps = new ArrayList<>(h.pieces());
+                if (ps.size() == t.length) ps.set(i, new Piece("十", ps.get(i).start(), ps.get(i).end()));
+                return new Heard(String.join(" ", t), ps, h.score());
+            }
+            t[i] = was;
+        }
+        return h;
+    }
+
+    /** o que ele disse antes do nome do item: "六十四木头" → "六十四" */
+    String withoutNoun(String heard) {
+        int cut = 0;
+        for (Word.Form f : word.forms) if (heard.endsWith(f.recJoined())) cut = Math.max(cut, f.recJoined().length());
+        return heard.substring(0, heard.length() - cut);
     }
 
     /** o que ele ouviu é o começo de uma resposta certa para n, mas não ela inteira? */

@@ -108,6 +108,13 @@ final class Vozes {
         return x;
     }
 
+    static float[] junta(float[]... parts) { int n = 0, o = 0; for (float[] p : parts) n += p.length; float[] y = new float[n]; for (float[] p : parts) { System.arraycopy(p, 0, y, o, p.length); o += p.length; } return y; }
+    /** só a parte falada, sem o silêncio das pontas */
+    static float[] fala(float[] x) {
+        double[] r = Pitch.yin(x).rms; double max = Arrays.stream(r).max().orElse(0); int a = 0, b = r.length - 1;
+        while (a < b && r[a] < 0.02 * max) a++; while (b > a && r[b] < 0.02 * max) b--;
+        return emenda(x, a * Pitch.HOP, Math.min(x.length, b * Pitch.HOP + Pitch.FRAME));
+    }
     static double[] junta(double[]... parts) { List<Double> l = new ArrayList<>(); for (double[] p : parts) for (double v : p) l.add(v); return l.stream().mapToDouble(Double::doubleValue).toArray(); }
     static double[] silencio(int quadros) { return new double[quadros]; }
 

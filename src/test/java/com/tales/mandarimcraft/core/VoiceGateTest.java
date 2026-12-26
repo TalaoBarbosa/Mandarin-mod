@@ -30,6 +30,17 @@ class VoiceGateTest {
         assertTrue(r.silentMs() >= 330, "silêncio de " + r.silentMs() + " ms");
     }
 
+    /** há microfone que abre mandando zeros: o ruído de fundo dele não pode virar uma fala que não acaba */
+    @Test void microfoneQueAbreMandandoZeros() {
+        for (int zeros : new int[]{3, 6, 15}) {
+            float[] x = ruido(sintetica(junta(silencio(150), silaba(130, 35, 0, 0), silencio(80)), 0.2f), 0.0085f, 3);
+            java.util.Arrays.fill(x, 0, zeros * Pitch.HOP, 0);
+            Recording r = grava(x);
+            assertTrue(Math.abs(r.speechStart() - (150 - VoiceGate.LEAD)) <= 8, zeros + " quadros zerados: começo em " + r.speechStart());
+            assertTrue(r.silentMs() >= 600, "silêncio de " + r.silentMs() + " ms");
+        }
+    }
+
     @Test void vozBaixaConta() { assertTrue(grava(ruido(sintetica(junta(silencio(40), silaba(120, 40, 0, 0), silencio(40)), 0.02f), 0.0006f, 9)).speaking()); }
 
     @Test void silencioNaoEhFala() { Recording r = grava(ruido(new float[16000 * 2], 0.001f, 1)); assertFalse(r.speaking()); assertEquals(-1, r.speechStart()); assertEquals(0, r.silentMs()); }

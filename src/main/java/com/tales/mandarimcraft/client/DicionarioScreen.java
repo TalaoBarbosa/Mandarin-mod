@@ -3,6 +3,7 @@ package com.tales.mandarimcraft.client;
 import com.tales.mandarimcraft.Vocab;
 import com.tales.mandarimcraft.core.Lexicon;
 import com.tales.mandarimcraft.core.Pinyin;
+import com.tales.mandarimcraft.core.Rules;
 import com.tales.mandarimcraft.core.Word;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -106,7 +107,7 @@ public final class DicionarioScreen extends Screen {
     @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         scroll = Math.max(0, Math.min(maxScroll(), scroll));
-        ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, 8, Hud.WHITE);
+        if (Desafio.waiting() == null) ctx.drawCenteredTextWithShadow(textRenderer, title, width / 2, 8, Hud.WHITE);   // senão ali está o aviso dela
         String head = !Progresso.known() ? "Entre num mundo com o mod para ver o seu progresso."
                 : Progresso.learnedCount() + " de " + Vocab.all().size() + " aprendidas · " + Progresso.masteredCount() + " dominadas ★" + (Progresso.active() ? "" : " · mod desligado neste mundo");
         if (textRenderer.getWidth(head) > gridW + 16) head = Progresso.learnedCount() + " de " + Vocab.all().size() + " aprendidas · " + Progresso.masteredCount() + " ★";
@@ -166,7 +167,7 @@ public final class DicionarioScreen extends Screen {
         }
         if (Progresso.known()) {
             int stage = Progresso.stage(w.key), fails = Progresso.fails(w.key);
-            t.add(Text.literal(!learned ? "ainda não aprendida" : mastered ? "★ dominada" : "aprendida · " + stage + (stage == 1 ? " revisão certa seguida" : " revisões certas seguidas"))
+            t.add(Text.literal(!learned ? "ainda não aprendida" : mastered ? "★ dominada" : "aprendida · revisões: " + stage + " de " + Rules.MASTERED_STAGE)
                     .formatted(!learned ? Formatting.GRAY : mastered ? Formatting.GOLD : Formatting.GREEN));
             if (fails > 0) t.add(Text.literal("errou " + fails + (fails == 1 ? " vez" : " vezes")).formatted(Formatting.RED));
         }

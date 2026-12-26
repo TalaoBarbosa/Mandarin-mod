@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -36,13 +35,14 @@ public final class MandarimClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(Payloads.Challenge.ID, (payload, context) -> context.client().execute(() -> Desafio.onChallenge(payload)));
         ClientPlayNetworking.registerGlobalReceiver(Payloads.Cancel.ID, (payload, context) -> context.client().execute(() -> Desafio.onCancel(payload)));
         ClientPlayNetworking.registerGlobalReceiver(Payloads.Progress.ID, (payload, context) -> context.client().execute(() -> Progresso.world = payload));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> { Desafio.reset(); Progresso.world = null; }));
 
         // dá para trocar em Opções → Controles → Mandarim Craft
         keyDict = key("dicionario", GLFW.GLFW_KEY_H);
         keyReplay = key("ouvir", GLFW.GLFW_KEY_J);
         keySettings = key("ajustes", GLFW.GLFW_KEY_UNKNOWN);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // saiu do mundo. O aviso de desconexão não serve: chega por outra thread, e o jogo limpa a fila de tarefas ao sair
+            if (client.world == null) { Desafio.reset(); Progresso.world = null; }
             Desafio.tick(client);
             while (keyDict.wasPressed()) if (client.currentScreen == null) client.setScreen(new DicionarioScreen(null));
             while (keySettings.wasPressed()) if (client.currentScreen == null) client.setScreen(new AjustesScreen(null));

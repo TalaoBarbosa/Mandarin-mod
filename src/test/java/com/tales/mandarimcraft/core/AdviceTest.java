@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class AdviceTest {
     private static final Lexicon LEX = Vozes.lexicon();
 
-    /** uma sílaba já julgada; shape = quanto fugiu do molde, pontos = duração em 10 ms */
-    private static SylResult sil(String py, Grade g, String why, double shape, double height, int pontos) {
+    /** uma sílaba já julgada; duvida = quanto da folga o outro tom gastou, pontos = duração em 10 ms */
+    private static SylResult sil(String py, Grade g, String why, double duvida, double height, int pontos) {
         Pinyin.Syl s = Pinyin.parse(py).get(0);
-        return new SylResult(s, s.tone(), g, why, new double[pontos], shape, 1, 1, height);
+        return new SylResult(s, s.tone(), g, why, new double[pontos], 1, duvida, height);
     }
     private static ToneCheck.Result res(SylResult... s) { return new ToneCheck.Result(false, List.of(s), 150, 60, s.length, s.length); }
     private static List<String> txt(List<Advice.Line> l) { List<String> o = new ArrayList<>(); for (Advice.Line x : l) o.add((x.syl().isEmpty() ? "" : x.syl() + " ") + x.text()); return o; }
@@ -48,7 +48,7 @@ class AdviceTest {
         assertEquals(3, l.size()); assertTrue(l.stream().allMatch(x -> x.grade() == Grade.BAD));
         assertEquals("", Advice.reminder(res(sil("liu4", Grade.ROUGH, "quase caiu (como 4º tom)", 1, 0, 25))));
         // livre (tom 0) não é conferido: não vira queixa
-        assertEquals(List.of(), Advice.tones(res(new SylResult(Pinyin.parse("yi1").get(0), 0, Grade.NONE, "", new double[0], 0, 0, 0, 0))));
+        assertEquals(List.of(), Advice.tones(res(new SylResult(Pinyin.parse("yi1").get(0), 0, Grade.NONE, "", new double[0], 0, 0, 0))));
     }
 
     @Test void oQueEleDisseVemComPinyinEPortugues() {
@@ -71,6 +71,13 @@ class AdviceTest {
         assertEquals("Faltou dizer quantos: são 14.", um(q, Verdict.half("木头", q.word, "木头")));
         assertEquals("Ouvi 石头 shítou (pedra).", um(q, Verdict.wrong("石头", q.word)));
         assertEquals("Ouvi 木头 mùtou (madeira).", um(Question.word(LEX, LEX.get("shitou")), Verdict.wrong("木头", LEX.get("shitou"))), "o nome sem o complemento entre parênteses");
+    }
+
+    @Test void somCurtoDizOQueParece() {
+        Question q = Question.word(LEX, LEX.get("mutou"));
+        assertEquals("Só ouvi um som curto, parecido com 鱼 yú (peixe): fale a palavra inteira.", um(q, Verdict.wrong("鱼", q.word).unclear()));
+        assertEquals("Só ouvi um som curto: fale a palavra inteira.", um(q, Verdict.wrong("魔", q.word).unclear()));
+        assertEquals("Não entendi: fale firme, sem sussurrar, perto do microfone.", um(q, Verdict.wrong("", q.word).unclear()));
     }
 
     @Test void metadeDaPalavra() {

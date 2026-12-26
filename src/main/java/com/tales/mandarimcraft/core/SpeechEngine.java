@@ -40,7 +40,7 @@ public final class SpeechEngine implements AutoCloseable {
     static final int STEP = Pitch.SR / 5;
 
     private final Model model;
-    private final Function newGrm, finalResult, partialResult, findWord;
+    private final Function newGrm, finalResult, findWord;
 
     /** root = a pasta do modelo já extraído (a que tem am/, conf/, graph/). Demora: fora da thread do jogo. */
     public SpeechEngine(Path root) throws IOException {
@@ -53,7 +53,6 @@ public final class SpeechEngine implements AutoCloseable {
                 Collections.singletonMap(Library.OPTION_CLASSLOADER, LibVosk.class.getClassLoader()));
         newGrm = lib.getFunction("vosk_recognizer_new_grm", Function.C_CONVENTION, "UTF-8");
         finalResult = lib.getFunction("vosk_recognizer_final_result", Function.C_CONVENTION, "UTF-8");
-        partialResult = lib.getFunction("vosk_recognizer_partial_result", Function.C_CONVENTION, "UTF-8");
         findWord = lib.getFunction("vosk_model_find_word", Function.C_CONVENTION, "UTF-8");
         model = new Model(root.toString());
     }
@@ -75,8 +74,7 @@ public final class SpeechEngine implements AutoCloseable {
     public Session listen(String grammar, int nbest) throws IOException { return new Session(grammar, nbest); }
 
     /**
-     * Uma escuta: feed() conforme o áudio chega, partial() a qualquer hora, finish() no fim. Tudo na mesma thread (uma de
-     * cada vez). Feche sempre: a memória é do Vosk, o Java não a libera sozinho.
+     * Uma escuta: feed() conforme o áudio chega, finish() no fim. Tudo na mesma thread (uma de cada vez). Feche sempre: a memória é do Vosk, o Java não a libera sozinho.
      */
     public final class Session implements AutoCloseable {
         private final Pointer rec;
@@ -103,13 +101,6 @@ public final class SpeechEngine implements AutoCloseable {
         }
 
         private void flush() { if (filled > 0) LibVosk.vosk_recognizer_accept_waveform(rec, buf, filled); filled = 0; }
-
-        /** o que ele acha que ouviu até agora, sem espaços; muda conforme a fala continua */
-        public String partial() {
-            if (closed) return "";
-            JsonObject o = JsonParser.parseString(partialResult.invokeString(new Object[]{rec}, false)).getAsJsonObject();
-            return o.has("partial") ? o.get("partial").getAsString().replace("[unk]", "").replace(" ", "") : "";
-        }
 
         /** acabou o áudio: as melhores hipóteses, a preferida primeiro (vazia = só silêncio ou ruído). Fecha a escuta. */
         public List<Heard> finish() {

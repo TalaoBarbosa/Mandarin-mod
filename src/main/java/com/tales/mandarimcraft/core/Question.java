@@ -26,7 +26,7 @@ public final class Question {
         lexicon = lex; this.word = word; this.count = count;
         quantity = count > 0 ? new Quantity(word) : null;
         grammar = quantity != null ? quantity.grammar : word != null ? Grammar.forWord(lex.all(), word) : Grammar.any(lex.all());
-        nbest = quantity == null && word != null ? Judge.NBEST : 1;
+        nbest = quantity != null ? Judge.NBEST_COUNT : word != null ? Judge.NBEST : 1;
         syllables = quantity != null ? Counting.syllables(count) + 1 : word != null ? Pinyin.parse(word.py).size() : 0;
     }
 
@@ -36,10 +36,10 @@ public final class Question {
     /** treino livre: vale o nome de qualquer item */
     public static Question any(Lexicon lex) { return new Question(lex, null, 0); }
 
-    Verdict judge(List<Heard> hs, Judge.Ear ear, Pitch.Track track, boolean spoke, double tol) throws IOException {
-        if (quantity != null) return Judge.count(quantity, count, hs, track, spoke, tol);
-        if (word != null) return Judge.word(word, lexicon.allForms(), hs, ear, track, spoke, tol);
-        return Judge.any(lexicon.all(), lexicon.allForms(), hs, track, spoke, tol);
+    Verdict judge(List<Heard> hs, Judge.Ear ear, Pitch.Track track, double tol) throws IOException {
+        if (quantity != null) return Judge.count(quantity, count, hs, track, tol);
+        if (word != null) return Judge.word(word, lexicon.allForms(), hs, ear, track, tol);
+        return Judge.any(lexicon.all(), lexicon.allForms(), hs, track, tol);
     }
 
     /**
@@ -49,6 +49,17 @@ public final class Question {
     boolean unfinished(Verdict v, Pitch.Track track) {
         if (word == null || v.pass()) return false;
         if (v.outcome() == Judge.Outcome.HALF || quantity != null && !v.heard().isEmpty() && quantity.startsAnswer(count, v.heard())) return true;
-        return v.outcome() == Judge.Outcome.SYLLABLES && Syllables.voices(Pitch.clean(track), track.rms) < syllables;
+        return v.outcome() == Judge.Outcome.SYLLABLES && few(track);
     }
+
+    /**
+     * Não chega a ser resposta? Nada que o reconhecedor conheça (um sussurro, um barulho), ou um som mais curto que ela:
+     * para um "hm…" ele também devolve alguma palavra. Um número completo, mesmo errado, é resposta.
+     */
+    boolean unclear(Verdict v, Pitch.Track track) {
+        return v.outcome() == Judge.Outcome.SYLLABLES && (v.heard().isEmpty() || (quantity == null || quantity.find(v.heard()) == null) && few(track));
+    }
+
+    /** há menos trechos de voz do que sílabas na resposta (no treino livre não há resposta, nem poucos) */
+    private boolean few(Pitch.Track track) { return Syllables.voices(Pitch.clean(track), track.rms) < syllables; }
 }

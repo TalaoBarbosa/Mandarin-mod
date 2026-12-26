@@ -15,7 +15,7 @@ public final class Progresso {
     /** o mod está ligado neste mundo (/mandarim comecar) */
     static boolean active() { return known() && world.active(); }
     static boolean isLearned(String key) { return known() && world.learned().containsKey(key); }
-    /** quantas revisões seguidas acertou */
+    /** o degrau da revisão: cada acerto sobe um e cada erro desce um */
     static int stage(String key) { return known() ? world.learned().getOrDefault(key, 0) : 0; }
     static boolean isMastered(String key) { return stage(key) >= Rules.MASTERED_STAGE; }
     static int fails(String key) { return known() ? world.fails().getOrDefault(key, 0) : 0; }

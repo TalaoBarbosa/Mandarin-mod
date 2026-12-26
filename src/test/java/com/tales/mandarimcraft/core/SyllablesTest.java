@@ -49,6 +49,23 @@ class SyllablesTest {
         assertFalse(Syllables.find(f, rms, -1, -1, Pinyin.parse("xiong1jia4"), null).creaky());
     }
 
+    /** quem respira depois da palavra não está rachando a voz no 3º tom: o sopro só conta se vier logo depois dela */
+    @Test void respirarDepoisDaPalavraNaoEhVozRouca() {
+        silencio(10).voz(26).silencio(6).voz(20).som(20, 0.08).silencio(15);
+        assertTrue(Syllables.creakyTail(f, rms, 10, 62, -1));
+        n = 62; silencio(14).som(30, 0.08).silencio(15);
+        assertFalse(Syllables.creakyTail(f, rms, 10, 62, -1));
+    }
+
+    /** 绳子: o "zi" leve sai só soprado, e a subida toda é do "shéng" */
+    @Test void silabaLeveSussurrada() {
+        silencio(10).som(16, 0.15).voz(31).silencio(4).som(12, 0.04).som(10, 0.07).silencio(15);
+        Syllables.Split s = Syllables.find(f, rms, -1, -1, Pinyin.parse("sheng2zi5"), null);
+        assertTrue(s.creaky()); assertArrayEquals(new int[]{26, 57}, s.syl()[0]); assertEquals(s.syl()[1][0], s.syl()[1][1]);
+        // uma sílaba com tom não sai assim
+        assertFalse(Syllables.find(f, rms, -1, -1, Pinyin.parse("sheng2zi4"), null).creaky());
+    }
+
     @Test void terceiroTomFinalComVozNaoEhRouco() {
         silencio(10).voz(28).silencio(6).voz(26).som(5, 0.03).silencio(15);
         Syllables.Split s = Syllables.find(f, rms, -1, -1, Pinyin.parse("jiang1guo3"), null);
