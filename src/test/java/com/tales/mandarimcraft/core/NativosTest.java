@@ -205,6 +205,17 @@ class NativosTest {
         }
     }
 
+    /** o zumbido da tomada (ou a música do jogo) entrando no microfone tem altura, como a voz, mas não vira sílaba nas pausas */
+    @Test void zumbidoNoMicrofoneNaoAtrapalha() throws Exception {
+        List<Vivo> vs = paraTodas(w -> true, w -> {
+            float[] x = Vozes.nativa(w.key);
+            return aoVivo(w, Vozes.ruido(Vozes.zumbido(Arrays.copyOf(x, x.length + Pitch.SR), 60, -42), 0.0004f, w.key.hashCode()));
+        });
+        List<String> ruins = vs.stream().filter(v -> !v.v.pass()).map(v -> v.w + " " + v.v.outcome() + " " + (v.v.tones() == null ? v.v.heard() : v.v.tones().summary())).toList();
+        System.out.printf("com zumbido: passam %d de %d %s%n", vs.size() - ruins.size(), vs.size(), ruins);
+        assertTrue(ruins.size() <= 0.12 * vs.size(), ruins.toString());
+    }
+
     /** só o "hm…", um chiado ou um sopro não gastam a tentativa: ou não é nada, ou não deu para entender */
     @Test void somQueNaoEhRespostaNaoGastaATentativa() throws Exception {
         List<String> gastou = new ArrayList<>(); int n = 0;

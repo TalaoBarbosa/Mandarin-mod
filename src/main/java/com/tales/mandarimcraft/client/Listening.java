@@ -35,6 +35,8 @@ final class Listening implements AutoCloseable {
     private static final int STUCK = 20_000;
 
     private record Take(Recording rec, LiveCurve curve) {}
+    /** o veredito e a gravação de onde ele saiu */
+    private record Heard(Verdict verdict, Take take) {}
 
     private final Question question;
     private final Supplier<LiveCurve> curves;
@@ -74,24 +76,25 @@ final class Listening implements AutoCloseable {
     // ------------------------------------------------------------ thread do reconhecimento
 
     private void work() {
-        Verdict v;
-        try { v = listen(); }
+        Heard h;
+        try { h = listen(); }
         catch (Throwable e) {   // falha do mod, não do jogador: não pode contar como resposta errada
             MandarimCraft.LOG.error("Erro analisando a fala", e);
-            v = Verdict.failed(question.word);
+            h = new Heard(Verdict.failed(question.word), take);
         }
         mic.close();
-        if (v == null) return;   // cancelada
-        Take t = take;
+        if (h == null) return;   // cancelada
+        if (h.verdict.tones() != null) LiveCurve.learn(h.verdict.tones());
+        Take t = h.take;
         boolean zeros = t.rec.frames() > 30 && t.rec.peak() <= 2 / 32768f;
         int from = t.rec.speechStart();   // para comparar: sem o silêncio de antes da fala (se ele não falou, nada)
-        Done d = new Done(v, t.rec.audio(from < 0 ? t.rec.samples() : from * Pitch.HOP, Integer.MAX_VALUE), t.curve.view(), zeros);
+        Done d = new Done(h.verdict, t.rec.audio(from < 0 ? t.rec.samples() : from * Pitch.HOP, Integer.MAX_VALUE), t.curve.view(), zeros);
         MinecraftClient.getInstance().execute(() -> { if (!closed) { closed = true; done.accept(d); } });
-        log(v, d, t.rec);   // depois: gravar no disco não pode atrasar o resultado
+        log(h.verdict, t.rec);   // depois: gravar no disco não pode atrasar o resultado
     }
 
-    private Verdict listen() throws Exception {
-        Verdict before = null;   // o que saiu antes de recomeçar
+    private Heard listen() throws Exception {
+        Heard before = null;   // o que saiu antes de recomeçar
         while (!closed) {
             int from = Integer.MAX_VALUE;   // jogo pausado: o que ele disse até ali não vale mais
             try (Attempt a = new Attempt(Speech.engine(), question, take.rec, tol)) {
@@ -100,8 +103,8 @@ final class Listening implements AutoCloseable {
                     Verdict v = a.step(end);
                     if (v == null) { Thread.sleep(15); continue; }
                     // um barulho, um "hm…" antes da palavra: se ainda há tempo, segue ouvindo, sem gastar a tentativa
-                    if (!end && v.outcome() == Outcome.UNCLEAR && total - used > WORTH_IT) { before = v; from = a.judged() - LEFT_OVER; break; }
-                    return v.outcome() == Outcome.SILENT && before != null ? before : v;   // não disse mais nada: vale aquilo
+                    if (!end && v.outcome() == Outcome.UNCLEAR && total - used > WORTH_IT) { before = new Heard(v, take); from = a.judged() - LEFT_OVER; break; }
+                    return v.outcome() == Outcome.SILENT && before != null ? before : new Heard(v, take);   // não disse mais nada: vale aquilo
                 }
             }
             again(from);
@@ -117,16 +120,16 @@ final class Listening implements AutoCloseable {
     }
 
     /** uma linha por tentativa no latest.log: o que o mod ouviu, por que aceitou ou não, e os números de cada sílaba */
-    private void log(Verdict v, Done d, Recording rec) {
+    private void log(Verdict v, Recording rec) {
         ToneCheck.Result t = v.tones();
-        String file = ClientConfig.get().saveAudio ? Gravacoes.save(d.audio, (v.word() == null ? "treino" : v.word().key) + "_" + v.outcome().tag) : null;
+        String file = ClientConfig.get().saveAudio ? Gravacoes.save(rec.audio(), (v.word() == null ? "treino" : v.word().key) + "_" + v.outcome().tag) : null;
         float peak = rec.peak();
         MandarimCraft.LOG.info("[tentativa] pedida: {} | ouvi: '{}'{} | {}{} | tons: {} | voz {} Hz | mic{}: pico {}, fala {}, {} s a {} Hz{}{}",
                 question.word == null ? "(treino)" : question.count > 0 ? question.count + "× " + question.word.zh : question.word.zh, v.heard(),
                 v.first() == null ? "" : " (a 1ª opção do reconhecedor era '" + v.first() + "')", v.outcome().tag, v.note() == null ? "" : ": " + v.note(),
                 t == null ? "-" : (t.ok() ? "ok " : "erro ") + t.summary(), t == null ? "-" : Math.round(t.medianHz()),
                 mic.opened().isEmpty() ? "" : " '" + mic.opened() + "'", peak > 0 ? Math.round(20 * Math.log10(peak)) + " dBFS" : "zero", rec.speaking() ? "detectada" : "não detectada",
-                String.format("%.1f", d.audio.length / 16000.0), mic.rate(), t == null ? "" : " | medidas: " + t.detail(), file == null ? "" : " | gravação: " + file);
+                String.format("%.1f", rec.samples() / 16000.0), mic.rate(), t == null ? "" : " | medidas: " + t.detail(), file == null ? "" : " | gravação: " + file);
     }
 
     // ------------------------------------------------------------ thread do jogo

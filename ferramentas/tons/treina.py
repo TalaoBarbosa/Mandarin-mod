@@ -15,25 +15,33 @@ comprida ou curta e de começar com som vozeado. Tudo em volta da altura da fala
 possível, vale a altura em que ela encaixa melhor. O que sobra é o jeito de cada pessoa, e cada tom tem o seu tanto. No
 fim da palavra o 3º tom pode sair só baixo, como na fala corrida, ou descer e subir inteiro, como quando é dito sozinho.
 
+O TAMANHO. Uns falam quase reto, outros exageram: os tons são os mesmos, menores ou maiores. A fala é comparada com as
+curvas, e com o quanto se foge delas, em três tamanhos (SIZES), e vale o que explicar melhor. Encolhendo de propósito a
+melodia pela metade, em gente que não entrou no treino, isto aceita 87 em vez de 79 de cada 100 palavras certas de duas
+sílabas, e pega 75 em vez de 68 das trocas. Numa palavra de uma sílaba só há os dois primeiros: sozinha, não dá para saber
+se é exagero ou outro tom.
+
 AS FOLGAS. O juiz só diz que a sílaba saiu noutro tom se ele explica a voz melhor que o pedido por mais que a folga. Cada
 par (pedido, ouvido) tem a sua: a que deixa passar 98 em cada 100 sílabas certas (veja PASSES), medida em pessoas que não
 entraram no treino. "Ouvido 0" é a voz reta, sem tom nenhum: em qualquer altura para quem devia subir ou cair; do meio
-para cima para quem devia fazer o 3º tom, que no meio da palavra é mesmo baixo e quase reto.
+para cima para quem devia fazer o 3º tom, que no meio da palavra é mesmo baixo e quase reto. Quem fala reto quase não foge
+da reta (STEADY).
 """
-import argparse, collections, random
+import argparse, collections, copy, random
 from multiprocessing import Pool
 import numpy as np
 
 P = 9                    # pontos de cada curva
 MIN_POINTS = 8           # os mesmos números de ToneCheck.java
 TRIM_IN, TRIM_OUT = .12, .05
-WIDEST = 13.0            # alcance (de 5% a 95% dos pontos) a partir do qual a fala é exagero, e encolhe até caber
+SIZES = (1, .6, 1.6)     # quanto a pessoa varia a voz
+STEADY = .7              # e quanto da variação comum tem a voz reta
 SONORANT = tuple("mnlrwyaeo")
 GAPS = (3, 12)           # pausa até a sílaba do lado: emendada, curta, comprida (quadros de 10 ms)
 FLAT = -np.linspace(0, .6, P)   # a voz reta, que sempre desce um tiquinho
 ANY_HEIGHT, HIGH = 9.0, (1.5, 2.25)   # em que altura ela está: a variância; e, para o 3º tom, a altura e a variância
 LIGHT_LOW, LIGHT_HIGH = 4.0, 400.0   # a sílaba leve prova pouco pela altura; e nada, se ficou acima da de trás, que é como erra quem está aprendendo
-PASSES = {(2, 0): .965, (3, 0): .97, (4, 0): .985}   # as outras, .98
+PASSES = {(2, 0): .97, (3, 0): .975, (4, 0): .985}   # as outras, .982
 CMN_WEIGHT = .35         # audio-cmn é uma voz só: cada palavra dela pesa menos
 ROWS = 136
 
@@ -73,14 +81,11 @@ class Fala:
             c = longest(12 * np.log2(v / ref)) if len(v) >= MIN_POINTS else v[:0]
             ok = len(c) >= 5 and not (creaky and k == n - 1)
             s.len.append(len(c)); s.c.append(np.interp(np.linspace(0, len(c) - 1, P), np.arange(len(c)), smooth(c)) if ok else None)
-        s.fit()
 
-    def fit(s):
-        """quem exagera todos os tons: a voz toda encolhe até o alcance de quem mais varia"""
-        v = [c for c in s.c if c is not None]
-        if not v: return
-        v = np.sort(np.concatenate(v)); r = v[int(round(.95 * (len(v) - 1)))] - v[int(round(.05 * (len(v) - 1)))]
-        if r > WIDEST: s.c = [None if c is None else c * WIDEST / r for c in s.c]
+    def sized(s, size):
+        """a mesma fala como se a pessoa variasse a voz de um tamanho normal"""
+        r = copy.copy(s); r.c = [None if c is None else c / size for c in s.c]
+        return r
 
     def expected(s):
         """o 3º antes de 3º não é conferido"""
@@ -124,11 +129,11 @@ class Modelo:
             if q >= 2:
                 S = (E[multi] * W[multi, None]).T @ E[multi] / W[multi].sum() + .05 * np.eye(P)
                 V = np.linalg.inv(S); w = V.sum(0) / V.sum()
-        cov = [S + ANY_HEIGHT]
+        cov = [STEADY ** 2 * S + ANY_HEIGHT]
         for t in range(1, 6):
             z = (tone == t) & multi
             cov.append(own * (E[z] * W[z, None]).T @ E[z] / W[z].sum() + (1 - own) * S + (.05 * own) * np.eye(P))
-        cov += [S + HIGH[1], cov[5] + LIGHT_HIGH]; cov[5] = cov[5] + LIGHT_LOW   # e mais dois jeitos: 6 = reta do meio para cima, 7 = leve alta
+        cov += [STEADY ** 2 * S + HIGH[1], cov[5] + LIGHT_HIGH]; cov[5] = cov[5] + LIGHT_LOW   # e mais dois jeitos: 6 = reta do meio para cima, 7 = leve alta
         s.V = [np.linalg.inv(c) for c in cov]; s.logdet = [np.linalg.slogdet(c)[1] for c in cov]
 
     @staticmethod
@@ -152,7 +157,12 @@ class Modelo:
     def curve(s, case): return sum(v * s.B[c] for c, v in rows(*case))
 
     def scores(s, r, e):
-        """a nota de cada sequência de tons, com a fala na altura em que ela encaixa melhor: um eixo de 5 (0 = reta) por sílaba que não é leve"""
+        """a nota de cada sequência de tons, no tamanho de voz em que ela encaixa melhor: um eixo de 5 (0 = reta) por sílaba que não é leve"""
+        k = sum(c is not None for c in r.c); sizes = SIZES if r.n > 1 else SIZES[:-1]; all = [s.at_size(r.sized(z), e) for z in sizes]
+        return np.max([a[0] - k * P * np.log(z) for a, z in zip(all, sizes)], axis=0), all[0][1]
+
+    def at_size(s, r, e):
+        """e na altura de fala em que ela encaixa melhor"""
         n = r.n; ax = [k for k in range(n) if r.tone[k] != 5]; m = len(ax); T = np.zeros((3,) + (5,) * m)
         def ctx(j, t): return 0 if j < 0 or j >= n else 5 if r.tone[j] == 5 else t or e[j] or r.tone[j]
         for k in range(n):
@@ -171,7 +181,7 @@ class Modelo:
 # ------------------------------------------------------------ julgar
 
 ALONE = .5
-def loose(n): return ALONE if n == 1 else 1 + .25 * max(0, n - 4)   # como em ToneModel.loose
+def loose(n): return ALONE if n == 1 else 1 + .15 * max(0, n - 3)   # como em ToneModel.loose
 
 def judge(S, ax, e, slack, r):
     """as sílabas que saíram erradas: {sílaba: o tom ouvido}"""
@@ -199,7 +209,7 @@ def slacks(seen):
     c = np.zeros((5, 5))
     for e in range(1, 5):
         for t in range(5):
-            if t != e: c[e, t] = 1e6 if e == 1 and t == 0 else max(.5, np.quantile(d[e, t], PASSES.get((e, t), .98)))
+            if t != e: c[e, t] = 1e6 if e == 1 and t == 0 else max(.5, np.quantile(d[e, t], PASSES.get((e, t), .982)))
     return c
 
 def measured(r): return any(c is not None for c in r.c) and any(1 <= t <= 4 for t in r.expected())

@@ -13,15 +13,18 @@ A versão aparece no nome do `.jar` e em `/hanyu`. O terceiro número cresce a c
 - Botões no chat para ligar, continuar e testar o microfone.
 
 **Mais justo**
-- **O juiz dos tons agora aprendeu com 217 pessoas falando chinês**, em vez de comparar com um desenho ideal. Ele sabe que um tom muda conforme o vizinho (o 2º depois do 1º quase não sobe, o 3º no meio da palavra é só grave) e quanto cada pessoa varia. De cada 100 palavras certas passam 95 (eram 93), e de cada 100 tons trocados ele pega 93 (eram 85). O **2º tom** era o mais injustiçado: na fala corrida de gente comum, de cada 100 certos ele recusava 30, e agora 9.
+- **O juiz dos tons agora aprendeu com 217 pessoas falando chinês**, em vez de comparar com um desenho ideal. Ele sabe que um tom muda conforme o vizinho (o 2º depois do 1º quase não sobe, o 3º no meio da palavra é só grave) e quanto cada pessoa varia. De cada 100 palavras certas passam 96 (eram 93), e de cada 100 tons trocados ele pega 91 (eram 85). O **2º tom** era o mais injustiçado: na fala corrida de gente comum, de cada 100 certos ele recusava 30, e agora 9.
 - **Voz grave:** uma subida ou queda rápida sumia da medida, e o 2º tom saía como "não subiu".
-- **"Hm…" antes da palavra, ou a palavra dita duas vezes, não atrapalha mais.** Um barulho, um suspiro ou um som curto não gasta a tentativa: o mod continua ouvindo.
+- **Quem varia pouco a voz, ou exagera,** é julgado do mesmo jeito: o juiz e a linha se ajustam ao tamanho da sua fala. Só a voz reta de verdade continua errada.
+- **Errou, percebeu e disse de novo na mesma fala?** Vale a vez que saiu certa.
+- **"Hm…" antes da palavra não atrapalha mais.** Um barulho, um suspiro ou um som curto não gasta a tentativa: o mod continua ouvindo. (Se a palavra pedida tem uma sílaba só, um "ah…" sozinho ainda pode ser tomado por outra.)
+- **Pausa entre as sílabas** ("shéng… zi"), mesmo comprida, não estraga mais a palavra: antes de dizer que errou, ele ouve tudo de novo com as pausas encurtadas.
 - **Números:** 九 dito devagar não vira mais 九五, 十 não vira mais 只, e quem diz o número certo sem o classificador ganha a dica em vez de perder.
-- Pausa entre as sílabas ("shéng… zi"), sílaba final sussurrada, 3º tom rouco no fim da palavra e microfone com chiado não estragam mais a conta.
+- Última sílaba sussurrada, 3º tom que sai rouco no fim da palavra, microfone com chiado ou zumbido e música do jogo não estragam mais a conta.
 - Tom que ficou bem no limite, metade da palavra ou voz baixa demais não gastam a chance (uma vez por pergunta).
 - O quadro mostra **quantos itens estão em jogo**, e só a pilha perguntada se perde.
 - Palavra errada descansa (1, 3, 6 e 10 min) em vez de voltar na hora, e há 30 s entre uma pergunta e outra.
-- Errar uma palavra nova não tira o que você já carregava ao ligar, ao continuar ou ao sair do criativo. E o que sai é sempre o item comum, antes do encantado ou com nome.
+- Errar uma palavra nova não tira o que você já carregava ao ligar, ao continuar ou ao sair do criativo. E o que sai é sempre o item comum, antes do encantado ou com nome; se você já tinha um encantado e achou outro igual, nenhum dos dois sai.
 - Jogo pausado no meio da fala não estraga a tentativa.
 
 **Mais rápido e mais firme**

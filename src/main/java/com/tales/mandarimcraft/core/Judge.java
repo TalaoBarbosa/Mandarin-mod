@@ -4,8 +4,10 @@ import com.tales.mandarimcraft.core.SpeechEngine.Heard;
 import com.tales.mandarimcraft.core.SpeechEngine.Piece;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiFunction;
 
 /**
  * Julga uma fala: as sílabas são as da resposta pedida? os tons saíram certos? Recebe as hipóteses do reconhecedor e a
@@ -103,12 +105,47 @@ public final class Judge {
             Where at = where(m.form(), h.pieces());
             String part = at != null && at.endAgain ? null : half(m.form(), f, track.rms, ear);
             if (part != null) return Verdict.half(h.joined(), target, part);
-            double from = at == null ? -1 : at.from, to = at == null ? -1 : at.to;
             List<Pinyin.Syl> syls = Pinyin.parse(m.form().py());
-            return said(target, h.joined(), h == hs.get(0) ? null : top, check(f, track.rms, from, to, at == null ? null : at.secs, syls, Pinyin.expected(m.form().zh(), syls), tol));
+            int[] exp = Pinyin.expected(m.form().zh(), syls);
+            return said(target, h.joined(), h == hs.get(0) ? null : top, eachTime(f, h.pieces(), m.form().recJoined(), (v, ps) -> {
+                Where w = where(m.form(), ps);
+                return w == null ? check(v, track.rms, -1, -1, null, syls, exp, tol) : check(v, track.rms, w.from, w.to, w.secs, syls, exp, tol);
+            }));
         }
         return Verdict.wrong(top, target);
     }
+
+    /**
+     * Disse duas vezes: começou, parou e disse de novo ("píng… píngguǒ"), ou errou, percebeu e corrigiu. Cada vez é julgada
+     * sozinha, com a voz das outras apagada; vale a que saiu certa e, se nenhuma saiu, a última.
+     *
+     * Uma palavra dita uma vez só, com pausas, a 1ª escuta às vezes também ouve em dobro. Aí nenhuma das "vezes" passa, e quem
+     * decide é a 2ª, sem as pausas (veja Attempt e Squeezed), que não tem esse engano.
+     */
+    private static ToneCheck.Result eachTime(double[] f, List<Piece> pieces, String said, BiFunction<double[], List<Piece>, ToneCheck.Result> judge) {
+        List<int[]> times = new ArrayList<>();
+        for (int a = 0; a < pieces.size(); ) {
+            int[] at = SpeechEngine.span(pieces.subList(a, pieces.size()), said);
+            if (at == null) break;
+            times.add(new int[]{a + at[0], a + at[1]});
+            a += at[1];
+        }
+        if (times.size() < 2) return judge.apply(f, pieces);
+        ToneCheck.Result last = null;
+        for (int k = 0; k < times.size(); k++) {
+            // da vez anterior até a próxima
+            int a = k == 0 ? 0 : times.get(k - 1)[1], b = k + 1 == times.size() ? pieces.size() : times.get(k + 1)[0];
+            int from = a == 0 ? 0 : frame(pieces.get(a - 1).end(), f), to = b == pieces.size() ? f.length : frame(pieces.get(b).start(), f);
+            double[] only = new double[f.length];
+            if (from < to) System.arraycopy(f, from, only, from, to - from);
+            ToneCheck.Result r = judge.apply(only, pieces.subList(a, b));
+            if (r.ok() && r.measured() == r.checked() && r.voiced() >= MIN_VOICED) return r;
+            if (last == null || r.measured() > 0) last = r;   // sem voz para medir: ele tomou a respiração pela palavra
+        }
+        return last;
+    }
+
+    private static int frame(double sec, double[] f) { return (int) Math.max(0, Math.min(f.length, Math.round(100 * sec))); }
 
     /**
      * Disse só o começo da palavra? O reconhecedor espera a palavra pedida e a "ouve" já na primeira sílaba: das falas
@@ -225,13 +262,13 @@ public final class Judge {
         String zh = num + s.mw().zh() + (s.noun() == null ? "" : s.noun().zh());
         String py = Counting.pyCount(n) + " " + s.mw().py() + (s.noun() == null ? "" : " " + s.noun().py());
         List<Pinyin.Syl> syls = Pinyin.parse(py);
-        double from = -1, to = -1; double[][] secs = null;
-        int[] sp = SpeechEngine.span(h.pieces(), s.joined());
-        if (sp != null) {
-            List<Piece> ps = h.pieces().subList(sp[0], sp[1]);
-            from = ps.get(0).start(); to = ps.get(ps.size() - 1).end();
-            secs = SpeechEngine.perSyllable(ps, syls.size());
-        }
-        return said(w, heard, null, check(Pitch.clean(track), track.rms, from, to, secs, syls, Counting.expected(zh, syls, Counting.syllables(n)), tol));
+        int[] exp = Counting.expected(zh, syls, Counting.syllables(n));
+        double[] f = Pitch.clean(track);
+        return said(w, heard, null, eachTime(f, h.pieces(), s.joined(), (v, all) -> {
+            int[] sp = SpeechEngine.span(all, s.joined());
+            if (sp == null) return check(v, track.rms, -1, -1, null, syls, exp, tol);
+            List<Piece> ps = all.subList(sp[0], sp[1]);
+            return check(v, track.rms, ps.get(0).start(), ps.get(ps.size() - 1).end(), SpeechEngine.perSyllable(ps, syls.size()), syls, exp, tol);
+        }));
     }
 }

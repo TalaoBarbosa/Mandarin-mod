@@ -205,7 +205,7 @@ public class MandarimCraft implements ModInitializer {
             return t;
         }
         if (lost > 0) t.append(Text.literal(" · perdeu " + (lost == q.count() ? lost + (lost == 1 ? " item" : " itens") : lost + " de " + q.count())).formatted(Formatting.RED));
-        if (o.kept()) t.append(Text.literal(" · você já tinha este item: não perdeu").formatted(Formatting.YELLOW));
+        if (o.kept()) t.append(Text.literal(" · você já tinha " + w.zh + ": não perdeu").formatted(Formatting.YELLOW));
         if (o.newAgain()) t.append(Text.literal(" · voltou a ser palavra nova: vem de novo, com o pinyin").formatted(Formatting.YELLOW));
         if (o.restMinutes() > 0) t.append(gray(" · esta palavra descansa " + o.restMinutes() + " min: pode pegar o item de novo"));
         return t;

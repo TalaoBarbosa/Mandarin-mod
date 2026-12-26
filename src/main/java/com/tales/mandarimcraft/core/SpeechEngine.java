@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * O reconhecedor de voz offline (Vosk, modelo chinês pequeno), sem nada do Minecraft: abre um modelo já extraído e ouve
@@ -32,8 +33,8 @@ public final class SpeechEngine implements AutoCloseable {
     /** uma hipótese; score = a nota do Vosk (só serve para comparar hipóteses da mesma escuta: a maior é a preferida) */
     public record Heard(String text, List<Piece> pieces, double score) {
         public String joined() { return text.replace(" ", ""); }
-        /** os tempos do reconhecedor contam de onde ele começou a ouvir: passa para o tempo de quem começou sec segundos antes */
-        Heard after(double sec) { return new Heard(text, pieces.stream().map(p -> new Piece(p.text, p.start + sec, p.end + sec)).toList(), score); }
+        /** o reconhecedor conta o tempo no áudio que ele ouviu: passa para o da gravação inteira */
+        Heard at(DoubleUnaryOperator time) { return new Heard(text, pieces.stream().map(p -> new Piece(p.text, time.applyAsDouble(p.start), time.applyAsDouble(p.end))).toList(), score); }
     }
 
     /** o Vosk decodifica de 0,2 em 0,2 s: entregar nesse passo dá as mesmas contas que entregar tudo de uma vez */

@@ -20,7 +20,7 @@ class AdviceTest {
         Pinyin.Syl s = Pinyin.parse(py).get(0);
         return new SylResult(s, s.tone(), g, why, new double[pontos], 1, duvida, height);
     }
-    private static ToneCheck.Result res(SylResult... s) { return new ToneCheck.Result(false, List.of(s), 150, 60, s.length, s.length); }
+    private static ToneCheck.Result res(SylResult... s) { return new ToneCheck.Result(false, List.of(s), 150, 60, s.length, s.length, 1); }
     private static List<String> txt(List<Advice.Line> l) { List<String> o = new ArrayList<>(); for (Advice.Line x : l) o.add((x.syl().isEmpty() ? "" : x.syl() + " ") + x.text()); return o; }
     private static String um(Question q, Verdict v) { List<Advice.Line> l = Advice.of(LEX, q, v); assertEquals(1, l.size()); return l.get(0).text(); }
 

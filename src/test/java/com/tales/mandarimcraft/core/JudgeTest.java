@@ -97,6 +97,20 @@ class JudgeTest {
         return Judge.word(w, LEX.allForms(), List.of(new Heard(w.zh, List.of(new Piece(w.zh, from, to)), 0)), null, t, 1.0);
     }
 
+    /** "mùbàn… mùbǎn": errou, percebeu e disse de novo. Vale a vez em que saiu certa; errar as duas continua errado */
+    @Test void quemErraECorrigeNaMesmaFala() throws Exception {
+        double[] cai = silaba(150, 24, 4, 3, 0, -3), fundo = silaba(150, 30, -3, -5, -5, -3), alto = silaba(150, 24, 3, 3), sobe = silaba(150, 30, -4, -3, 0, 3);
+        Word w = LEX.get("muban");
+        List<Heard> hs = List.of(new Heard("木板 木板", List.of(new Piece("木板", 0.3, 0.84), new Piece("木板", 1.22, 1.8)), 0));
+        assertTrue(Judge.word(w, LEX.allForms(), hs, null, voz(silencio(30), cai, silencio(4), cai, silencio(40), cai, silencio(4), fundo, silencio(60)), 1.0).pass());
+        assertTrue(Judge.word(w, LEX.allForms(), hs, null, voz(silencio(30), cai, silencio(4), fundo, silencio(40), cai, silencio(4), cai, silencio(60)), 1.0).pass());
+        assertFalse(Judge.word(w, LEX.allForms(), hs, null, voz(silencio(30), cai, silencio(4), cai, silencio(40), cai, silencio(4), sobe, silencio(60)), 1.0).pass(), "errou duas vezes");
+        // e no número também
+        Quantity q = new Quantity(LEX.get("mutou")); hs = List.of(new Heard("三 根 三 根", List.of(new Piece("三", 0.3, 0.54), new Piece("根", 0.58, 0.82), new Piece("三", 1.22, 1.46), new Piece("根", 1.5, 1.74)), 0));
+        assertTrue(Judge.count(q, 3, hs, voz(silencio(30), sobe, silencio(4), alto, silencio(40), alto, silencio(4), alto, silencio(60)), 1.0).pass());
+        assertFalse(Judge.count(q, 3, hs, voz(silencio(30), sobe, silencio(4), alto, silencio(40), sobe, silencio(4), alto, silencio(60)), 1.0).pass());
+    }
+
     /** dita com pausas, o reconhecedor se engana de lugar: ouve a palavra inteira num pedaço dela, e outra coisa no resto */
     @Test void palavraComPausasOuvidaNoLugarErrado() throws Exception {
         double[] alto = silaba(150, 26, 3, 3), fundo = silaba(150, 34, -3, -5, -5, -1), sobe = silaba(150, 30, -2, -2, 1, 4);

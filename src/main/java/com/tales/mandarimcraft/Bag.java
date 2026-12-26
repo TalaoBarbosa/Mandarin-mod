@@ -29,7 +29,7 @@ final class Bag {
 
     private static void add(List<Rules.Stack> out, ItemStack s) {
         Word w = Vocab.of(s);
-        if (w != null) out.add(new Rules.Stack(w.key, Registries.ITEM.getId(s.getItem()).toString(), s.getCount()));
+        if (w != null) out.add(new Rules.Stack(w.key, Registries.ITEM.getId(s.getItem()).toString(), s.getCount(), special(s)));
     }
 
     /** tira até k deste item, começando pelos que valem menos; devolve quantos tirou */

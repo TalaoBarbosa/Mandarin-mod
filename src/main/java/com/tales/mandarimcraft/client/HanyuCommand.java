@@ -31,7 +31,11 @@ final class HanyuCommand {
                 .then(literal("ajustes").executes(c -> open(c, () -> new AjustesScreen(null))))
                 .then(literal("dicionario").executes(c -> open(c, () -> new DicionarioScreen(null))))
                 .then(literal("treinar").executes(c -> train(c, TreinoScreen.byNeed(), 0))
-                        .then(argument("palavra", StringArgumentType.greedyString()).executes(c -> word(c, w -> { List<Word> all = List.copyOf(Vocab.all()); train(c, all, all.indexOf(w)); }))))
+                        .then(argument("palavra", StringArgumentType.greedyString()).executes(c -> word(c, w -> {
+                            if (Desafio.secret(w)) { c.getSource().sendError(Text.literal("Espere a pergunta terminar para treinar.")); return; }
+                            List<Word> all = List.copyOf(Vocab.all());
+                            train(c, all, all.indexOf(w));
+                        }))))
                 .then(literal("teste").executes(c -> train(c, List.of(), 0)))
                 .then(literal("ouvir").then(argument("palavra", StringArgumentType.greedyString()).executes(c -> word(c, w -> {
                     if (Desafio.busy()) { c.getSource().sendError(Text.literal("Espere a pergunta terminar.")); return; }

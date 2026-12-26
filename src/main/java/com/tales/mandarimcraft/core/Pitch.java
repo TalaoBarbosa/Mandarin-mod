@@ -74,6 +74,21 @@ public final class Pitch {
     static final double SURE = 0.3, SOFT = 0.45, STEP = 2.5;
     /** voz mais fraca que esta parte do volume mais alto não conta */
     static final double QUIET = 0.06;
+    /**
+     * Nem mais fraca que tantas vezes o momento mais silencioso da gravação: o zumbido da tomada e a música do jogo também têm
+     * altura, e enchiam as pausas de "voz". Isto sobe o corte no máximo outras tantas vezes, para não levar a fala junto.
+     */
+    private static final double ABOVE_NOISE = 3;
+
+    /** o volume que separa o som do silêncio: esta parte do momento mais alto da voz, ou mais, se há ruído no fundo */
+    static double quiet(Track t, double part) {
+        double loudest = 0;
+        for (int i = 0; i < t.size(); i++) if (t.ap[i] <= SURE) loudest = Math.max(loudest, t.rms[i]);   // só da voz: uma batida no microfone não conta
+        double[] r = t.rms.clone();
+        Arrays.sort(r);
+        double quiet = part * loudest, noise = r.length > 20 ? r[r.length / 20] : 0;
+        return Math.max(quiet, Math.min(ABOVE_NOISE * quiet, ABOVE_NOISE * noise));
+    }
 
     /**
      * Tira o que não é voz (pouca energia ou sem periodicidade), conserta os erros de oitava do YIN, recupera as pontas
@@ -88,13 +103,12 @@ public final class Pitch {
     public static double[] clean(Track t) {
         final int n = t.size();
         final double[] f = t.f0.clone();
-        double mx = 0;
-        for (int i = 0; i < n; i++) if (t.ap[i] <= SURE) mx = Math.max(mx, t.rms[i]);   // só da voz: uma batida no microfone não conta
-        for (int i = 0; i < n; i++) if (t.rms[i] < QUIET * mx || t.ap[i] > SURE) f[i] = 0;
+        final double quiet = quiet(t, QUIET);
+        for (int i = 0; i < n; i++) if (t.rms[i] < quiet || t.ap[i] > SURE) f[i] = 0;
         dropCrumbs(f);
         fixOctaveJumps(f);
-        for (int i = 1; i < n; i++) grow(f, t, mx, i, i - 1);
-        for (int i = n - 2; i >= 0; i--) grow(f, t, mx, i, i + 1);
+        for (int i = 1; i < n; i++) grow(f, t, quiet, i, i - 1);
+        for (int i = n - 2; i >= 0; i--) grow(f, t, quiet, i, i + 1);
         final double m = median(f);
         if (m <= 0) return f;
         fixFarStretches(f, m);
@@ -126,8 +140,8 @@ public final class Pitch {
     }
 
     /** o quadro i, menos periódico, continua o vizinho (que já é voz)? Então é voz também */
-    private static void grow(double[] f, Track t, double mx, int i, int next) {
-        if (f[i] > 0 || f[next] <= 0 || t.f0[i] <= 0 || t.rms[i] < QUIET * mx || t.ap[i] > SOFT) return;
+    private static void grow(double[] f, Track t, double quiet, int i, int next) {
+        if (f[i] > 0 || f[next] <= 0 || t.f0[i] <= 0 || t.rms[i] < quiet || t.ap[i] > SOFT) return;
         for (double k : new double[]{1, 2, 0.5}) if (Math.abs(st(t.f0[i] * k) - st(f[next])) <= STEP) { f[i] = t.f0[i] * k; return; }
     }
 

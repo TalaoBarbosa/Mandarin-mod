@@ -26,6 +26,8 @@ public final class Syllables {
     static final int FULL_PAUSE = 10, MINI = 2;
     /** ao vivo ainda não se sabe o ritmo da pessoa: quadros com voz de uma sílaba comum */
     static final double LIVE_UNIT = 24;
+    /** na dúvida (até isto de custo a mais) já é a sílaba seguinte: tarde demais, o começo dela saía na caixa de trás e pulava */
+    static final double LIVE_MORE = 0.6;
     /** a sílaba neutra dura mais ou menos isto das outras */
     static final double NEUTRAL = 0.65;
     /** menos quadros com voz que isto não é uma sílaba */
@@ -147,7 +149,7 @@ public final class Syllables {
         if (c.voiced[c.len] == 0) return new int[0][];
         Path p = new Path(c, syls, LIVE_UNIT, null, true);
         int k = 1;
-        for (int i = 2; i <= syls.size(); i++) if (p.best[i][c.len] < p.best[k][c.len]) k = i;
+        for (int i = 2; i <= syls.size(); i++) if (p.best[i][c.len] < p.best[k][c.len] + LIVE_MORE) k = i;
         return p.back(k);
     }
 

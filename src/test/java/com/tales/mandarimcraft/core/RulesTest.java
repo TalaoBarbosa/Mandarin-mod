@@ -109,6 +109,16 @@ class RulesTest {
         assertEquals("diamond_pickaxe", pergunta(t, s("gao", "iron_pickaxe", 1), s("gao", "diamond_pickaxe", 1)).item());
     }
 
+    /** ele já tinha uma espada encantada e achou outra: não dá para saber qual é a nova, e nenhuma sai. A comum que achou, sim */
+    @Test void encantadoIgualAoQueEleJaTinhaNaoEntraEmJogo() {
+        Stack encantada = new Stack("jian", "diamond_sword", 1, true), comum = s("jian", "diamond_sword", 1);
+        Player p = jogando(); Rules.protect(p, List.of(encantada));
+        assertEquals(0, pergunta(p, encantada, encantada).stake());
+        Player q = jogando(); Rules.protect(q, List.of(encantada));
+        assertEquals(1, pergunta(q, encantada, comum).stake());
+        assertEquals(1, pergunta(jogando(), encantada).stake(), "sem nenhuma de antes, a encantada que ele achou vale");
+    }
+
     @Test void oQueEleJaTinhaContinuaProtegidoDepoisDeAprender() {
         Stack dela = s("gao", "diamond_pickaxe", 1);
         // aprendeu, errou a revisão e a palavra voltou a ser nova: a picareta de antes do mod não entra em jogo

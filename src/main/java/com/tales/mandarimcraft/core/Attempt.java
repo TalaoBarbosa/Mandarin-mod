@@ -71,13 +71,14 @@ public final class Attempt implements AutoCloseable {
         // no treino livre não há resposta esperada: o que ele disse até aqui pode ser o começo de outra palavra
         if (early.pass() && question.word != null) return early;
         if (!last && quiet < (quiet >= END && question.unfinished(early, rec.track()) ? END_HALF : END)) return null;
-        // antes de dizer que errou, ouve tudo mais uma vez
-        int again = Math.max(0, start - LEAD_AGAIN) * Pitch.HOP;
+        // antes de dizer que errou, ouve tudo mais uma vez, com as pausas encurtadas
         float[] all = rec.audio(); judged = all.length;
-        List<Heard> hs = at(again, engine.recognize(Arrays.copyOfRange(all, again, all.length), question.grammar, question.nbest));
-        Verdict end = question.judge(hs, engine.ear(all), rec.track(), tol);
+        Pitch.Track track = rec.track();
+        Squeezed close = Squeezed.of(all, track, start - LEAD_AGAIN);
+        List<Heard> hs = close.back(engine.recognize(close.audio(), question.grammar, question.nbest));
+        Verdict end = question.judge(hs, engine.ear(close.audio()), track, tol);
         if (end.outcome().compareTo(early.outcome()) > 0) { end = early; hs = earlyHeard; }
-        if (question.unclear(end, rec.track())) return end.unclear();
+        if (question.unclear(end, track)) return end.unclear();
         if (end.outcome() != Judge.Outcome.TONES) return end;
         if (end.tones().near()) return end.close();
         for (int k : NUDGE) if (question.judge(hs, null, Pitch.yin(Arrays.copyOfRange(all, k, all.length)), tol).pass()) return end.close();
@@ -88,7 +89,7 @@ public final class Attempt implements AutoCloseable {
     public int judged() { return judged; }
 
     /** o reconhecedor conta o tempo de onde começou a ouvir (a amostra from); o juiz, do começo da gravação */
-    private static List<Heard> at(int from, List<Heard> hs) { return hs.stream().map(h -> h.after(from / (double) Pitch.SR)).toList(); }
+    private static List<Heard> at(int from, List<Heard> hs) { return hs.stream().map(h -> h.at(t -> t + from / (double) Pitch.SR)).toList(); }
 
     @Override public void close() { if (session != null) { session.close(); session = null; } }
 }

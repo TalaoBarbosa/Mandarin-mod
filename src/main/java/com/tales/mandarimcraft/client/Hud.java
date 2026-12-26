@@ -158,11 +158,13 @@ public final class Hud {
         }
 
         int tx = x + SIDE, ty = y + PAD;
-        ctx.drawTextWithShadow(tr, q.title, tx, ty, q.color);
+        // "De novo! zhāng: alto e reto · …": no quadro estreito, sem o "De novo!"
+        Text title = tr.getWidth(q.title) > room && !q.title.getSiblings().isEmpty() ? q.title.getSiblings().get(0) : q.title;
+        ctx.drawTextWithShadow(tr, title, tx, ty, q.color);
         ty += 11;
         if (word) {
             if (!q.zh.isEmpty()) {
-                int free = room - tr.getWidth(q.title) - 8;
+                int free = room - tr.getWidth(title) - 8;
                 if (tr.getWidth(q.pt) <= free) ctx.drawTextWithShadow(tr, q.pt, tx + room - tr.getWidth(q.pt), ty - 11, WHITE);
                 int pyW = tr.getWidth(q.py);
                 Text zh = kai(q.zh, KAI_BIG);

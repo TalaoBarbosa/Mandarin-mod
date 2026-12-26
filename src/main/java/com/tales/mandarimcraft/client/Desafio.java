@@ -344,7 +344,7 @@ public final class Desafio {
     private static void broken(String what, String detail) {
         Quadro q = new Quadro();
         q.color = Hud.RED; q.icon = new ItemStack(Items.BARRIER); q.title = Text.literal(what);
-        q.lines = List.of(Text.literal(detail), Text.literal("Sem castigo: o mod ficou pausado neste mundo."));
+        q.lines = List.of(Text.literal(detail), Text.literal("Sem castigo: o mod ficou pausado."));
         send(Payloads.BROKEN);
         close();
         finish(q, 7000);

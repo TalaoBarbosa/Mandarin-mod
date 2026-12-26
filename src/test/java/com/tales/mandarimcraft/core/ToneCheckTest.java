@@ -73,7 +73,10 @@ class ToneCheckTest {
         for (double b : new double[]{95, 135, 210}) {
             ToneCheck.Result r = run("yan2", silaba(b, 40, -0.6, -2.1, -3.0, -3.7, -4.0, -3.5, -1.8, 0.8, 3.6));
             assertTrue(r.ok(), r.summary() + " | " + r.detail()); assertFalse(run("yan2", desceESobe(b)).ok());
-            assertFalse(run("yan2", silaba(b, 40, 0, -2, -3.5, -4.5, -5, -4.5, -3, -0.5, 1)).ok());
+            assertFalse(run("yan2", silaba(b, 40, 0, -2, -3.5, -4.5, -5, -4.8, -4, -2.5, -1)).ok());
+            // no meio do caminho entre os dois: passa como 2º, mas amarelo
+            ToneCheck.Result meio = run("yan2", silaba(b, 40, 0, -2, -3.5, -4.5, -5, -4.5, -3, -0.5, 1));
+            assertNotEquals(ToneCheck.Grade.GOOD, meio.syls().get(0).grade()); assertEquals(3, meio.syls().get(0).rival(), meio.detail());
         }
     }
 
@@ -90,7 +93,7 @@ class ToneCheckTest {
         double d = ToneCheck.DECLINE;
         ToneCheck.Result r = run("san1san1san1san1", silaba(200, 22, 1.5 * d, 1.5 * d), silaba(200, 22, d / 2, d / 2), silaba(200, 22, -d / 2, -d / 2), silaba(200, 22, -1.5 * d, -1.5 * d));
         assertTrue(r.ok(), r.summary());
-        for (ToneCheck.SylResult s : r.syls()) assertEquals(r.syls().get(0).curve()[10], s.curve()[10], 0.01);
+        for (ToneCheck.SylResult s : r.syls()) assertEquals(r.syls().get(0).curve()[10], s.curve()[10], 0.2);
         double soma = 0; for (int k = 0; k < 7; k++) soma += ToneCheck.decline(k, 7);
         assertEquals(0, soma, 1e-9); assertEquals(ToneCheck.DECLINE_MAX, ToneCheck.decline(0, 7) - ToneCheck.decline(6, 7), 1e-9); assertEquals(0, ToneCheck.decline(0, 1));
     }

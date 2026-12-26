@@ -12,6 +12,8 @@ import java.util.List;
  * diante tudo é em relação a isso (nas gravações de nativos fica a 1 semitom da altura do julgamento). Quando o pinyin
  * está escondido não há molde nem divisão em sílabas, que entregariam a resposta: a linha é uma só, a partir do meio.
  *
+ * Quem varia pouco a voz desenharia sempre uma linha quase reta: ela vem no tamanho das últimas falas (veja learn).
+ *
  * Uma thread atualiza (a do microfone); qualquer uma lê view().
  */
 public final class LiveCurve {
@@ -48,12 +50,19 @@ public final class LiveCurve {
         }
     }
 
+    /** quanto a pessoa varia a voz (veja ToneCheck.Result.size), pelas últimas falas: não há o que calibrar */
+    private static volatile double voice = 1;
+
+    /** uma fala foi julgada: a próxima linha já sai no tamanho dela */
+    public static void learn(ToneCheck.Result r) { if (r.size() > 0) voice += (r.size() - voice) / 2; }
+
     /** as sílabas com molde; vazio = linha única */
     private final List<Pinyin.Syl> syls;
     /** quadros que a linha única ocupa antes de começar a encolher */
     private final int width;
     /** a altura (semitons) em que a voz começa */
     private final double first;
+    private final double size = voice;
     private final double[] scale;
     private Dir dir = Dir.NONE;
     private volatile View view = View.EMPTY;
@@ -105,7 +114,7 @@ public final class LiveCurve {
                 double want = k < s.length - 1 || done ? Math.max(len, 6) : Math.max(NOMINAL, len);
                 scale[k] = Math.max(len, scale[k] + (want - scale[k]) * 0.3);
                 // como no resultado, desconta que a voz desce um pouco de uma sílaba para a outra
-                double at = ref * Math.pow(2, (ToneCheck.decline(k, syls.size()) - ToneCheck.decline(0, syls.size())) / 12);
+                double at = ref * Math.pow(2, size * (ToneCheck.decline(k, syls.size()) - ToneCheck.decline(0, syls.size())) / 12);
                 boxes.add(strokes(f, s[k][0], s[k][1], s[k][0], scale[k], at));
             }
         }
@@ -117,7 +126,7 @@ public final class LiveCurve {
         double[] v = new double[ANCHOR]; int n = 0, seen = 0;
         for (int i = from; i < to && n < ANCHOR; i++) if (f[i] > 0 && seen++ >= SETTLE) v[n++] = f[i];
         if (n == 0) for (int i = from; i < to && n < ANCHOR; i++) if (f[i] > 0) v[n++] = f[i];
-        return ToneCheck.median(Arrays.copyOf(v, n)) * Math.pow(2, -first / 12);
+        return ToneCheck.median(Arrays.copyOf(v, n)) * Math.pow(2, -first * size / 12);
     }
 
     /** a linha única: o tempo corre de verdade, só as pausas compridas encolhem */
@@ -154,12 +163,12 @@ public final class LiveCurve {
         return r;
     }
 
-    private static List<Stroke> strokes(double[] f, int from, int to, int zero, double width, double ref) {
+    private List<Stroke> strokes(double[] f, int from, int to, int zero, double width, double ref) {
         List<Stroke> out = new ArrayList<>();
         for (int[] r : pieces(f, from, to)) {
             double[] y = new double[r[1] - r[0]];
             double last = 0;
-            for (int i = r[0]; i < r[1]; i++) { if (f[i] > 0) last = ToneCheck.st(f[i], ref); y[i - r[0]] = last; }
+            for (int i = r[0]; i < r[1]; i++) { if (f[i] > 0) last = ToneCheck.st(f[i], ref) / size; y[i - r[0]] = last; }
             y = ToneCheck.smooth(y);
             float[] fx = new float[y.length], fy = new float[y.length];
             for (int i = 0; i < y.length; i++) { fx[i] = (float) Math.min(1, (r[0] + i - zero) / width); fy[i] = (float) y[i]; }
@@ -175,7 +184,7 @@ public final class LiveCurve {
         double sx = 0, sy = 0, sxx = 0, sxy = 0; int n = 0;
         for (int i = Math.max(0, to - SLOPE); i < to; i++) if (f[i] > 0) { double y = ToneCheck.st(f[i], 100); sx += i; sy += y; sxx += (double) i * i; sxy += i * y; n++; }
         if (n < 6) return dir == Dir.NONE ? Dir.NONE : dir;
-        double per100ms = 10 * (n * sxy - sx * sy) / (n * sxx - sx * sx);
+        double per100ms = 10 * (n * sxy - sx * sy) / (n * sxx - sx * sx) / size;
         double up = dir == Dir.UP ? STAY : TURN, down = dir == Dir.DOWN ? STAY : TURN;
         return per100ms > up ? Dir.UP : per100ms < -down ? Dir.DOWN : Dir.FLAT;
     }

@@ -30,11 +30,15 @@ final class ToneModel {
     private static final double HIGH = 1.5;
     /** a sílaba leve que ficou acima da de trás não prova nada sobre ela: é assim que erra quem está aprendendo */
     private static final int HIGH_LIGHT = 7;
-    /** quem exagera todos os tons: se a voz varia mais que isto (semitons), ela toda encolhe até caber */
-    private static final double WIDEST = 13;
-    /** a palavra de uma sílaba sai sempre igual: metade da folga basta. Frase com mais de LONG tem mais onde escorregar: cada sílaba a mais soma um quarto */
-    private static final double ALONE = 0.5, EACH_MORE = 0.25;
-    private static final int LONG = 4;
+    /**
+     * Uns falam quase reto e outros exageram: os tons são os mesmos, só que menores ou maiores. A fala é comparada com tudo (as
+     * curvas e o quanto se foge delas) em cada um destes tamanhos, e vale o que explicar melhor. O último, só com mais de uma
+     * sílaba: numa sozinha não dá para saber se é exagero ou outro tom.
+     */
+    private static final double[] SIZES = {1, 0.6, 1.6};
+    /** a palavra de uma sílaba sai sempre igual: metade da folga basta. Frase com mais de LONG tem mais onde escorregar: cada sílaba a mais soma EACH_MORE */
+    private static final double ALONE = 0.5, EACH_MORE = 0.15;
+    private static final int LONG = 3;
     /** a pausa até a sílaba do lado: emendada até 30 ms, curta até 120 ms, comprida */
     private static final int JOINED = 3, SHORT = 12;
     /** as alturas de fala a experimentar, em semitons em volta da mediana da voz */
@@ -86,12 +90,9 @@ final class ToneModel {
      */
     record Heard(int heard, int rival, double doubt, double height, boolean onlyHeight) {}
 
-    /** se a fala varia demais, quanto encolher a voz (1 = nada) */
-    static double shrink(double[][] curves) {
-        double[] v = Arrays.stream(curves).filter(c -> c != null).flatMapToDouble(Arrays::stream).sorted().toArray();
-        if (v.length == 0) return 1;
-        double r = v[(int) Math.round(0.95 * (v.length - 1))] - v[(int) Math.round(0.05 * (v.length - 1))];
-        return r > WIDEST ? WIDEST / r : 1;
+    /** a mesma fala como se a pessoa variasse a voz de um tamanho normal */
+    private static Syl[] sized(Syl[] s, double size) {
+        return Arrays.stream(s).map(x -> new Syl(x.tone, x.asked, x.sonorant, x.curve == null ? null : Arrays.stream(x.curve).map(v -> v / size).toArray(), x.length, x.pause)).toArray(Syl[]::new);
     }
 
     /** o que saiu em cada sílaba; null nas que não são conferidas ou não têm medida. tol maior que 1 = mais folga */
@@ -99,32 +100,45 @@ final class ToneModel {
         int n = s.length;
         double loose = tol * (n == 1 ? ALONE : 1 + EACH_MORE * Math.max(0, n - LONG));
         Heard[] out = new Heard[n];
-        if (Arrays.stream(s).noneMatch(x -> x.curve != null)) return out;
-        int[] said = best(s, loose);
-        double reg = register(s, said);
+        long measured = Arrays.stream(s).filter(x -> x.curve != null).count();
+        if (measured == 0) return out;
+        // cada tamanho de voz, com o que custa (encolher as curvas e a tolerância deixa tudo mais provável)
+        Syl[][] in = new Syl[n == 1 ? SIZES.length - 1 : SIZES.length][];
+        double[] price = new double[in.length];
+        Said best = null; int size = 0;
+        for (int z = 0; z < in.length; z++) {
+            in[z] = sized(s, SIZES[z]); price[z] = measured * P * Math.log(SIZES[z]);
+            Said x = best(in[z], loose);
+            if (best == null || x.cost + 2 * price[z] < best.cost + 2 * price[size]) { best = x; size = z; }
+        }
+        int[] said = best.tones;
+        Syl[] voice = in[size];
+        double reg = register(voice, said);
         for (int k = 0; k < n; k++) {
             if (!s[k].checked() || s[k].curve == null) continue;
             // com as outras sílabas como saíram: quanto cada tom explica esta melhor que o pedido
             int e = s[k].asked, rival = e; double doubt = Double.NEGATIVE_INFINITY;
             int[] other = said.clone(); other[k] = e;
-            double score = score(s, other);
+            double score = score(in, price, other);
             for (int t = 0; t <= 4; t++) {
                 if (t == e || e == 1 && t == FLAT) continue;
                 other[k] = t;
-                double d = (score(s, other) - score) / (SLACK[e][t] * loose);
+                double d = (score(in, price, other) - score) / (SLACK[e][t] * loose);
                 if (d > doubt) { doubt = d; rival = t; }
             }
             int as = said[k] == e ? rival : said[k];
-            double[] mine = term(s, k, said, e), his = term(s, k, said, as);
+            double[] mine = term(voice, k, said, e), his = term(voice, k, said, as);
             // com a altura livre, o pedido encaixa tão bem quanto o ouvido: o que está errado é só a altura
             boolean only = n > 1 && mine[0] - mine[1] * mine[1] / mine[2] <= his[0] - his[1] * his[1] / his[2];
-            out[k] = new Heard(said[k], rival, doubt, mine[1] / mine[2] - reg, only);
+            out[k] = new Heard(said[k], rival, doubt, (mine[1] / mine[2] - reg) * SIZES[size], only);
         }
         return out;
     }
 
+    private record Said(int[] tones, double cost) {}
+
     /** a melhor sequência (programação dinâmica), para cada altura que a fala pode ter. A sílaba sem medida fica no tom pedido */
-    private static int[] best(Syl[] s, double loose) {
+    private static Said best(Syl[] s, double loose) {
         int n = s.length;
         int[][] may = new int[n + 1][];
         for (int k = 0; k < n; k++) may[k] = s[k].tone == 5 ? new int[]{5} : !s[k].checked() ? new int[]{1, 2, 3, 4} : s[k].curve == null ? new int[]{s[k].asked} : new int[]{FLAT, 1, 2, 3, 4};
@@ -167,7 +181,7 @@ final class ToneModel {
             top = sum[i][0];
             for (int k = n - 1, j = 0; k >= 0; k--) { out[k] = may[k][i]; int p = from[k][i][j]; j = i; i = p; }
         }
-        return out;
+        return new Said(out, top);
     }
 
     private static double[] total(Syl[] s, int[] t) {
@@ -175,8 +189,12 @@ final class ToneModel {
         for (int k = 0; k < s.length; k++) { double[] c = term(s, k, t, t[k]); for (int i = 0; i < 3; i++) sum[i] += c[i]; }
         return sum;
     }
-    /** a nota de uma sequência, na altura de fala em que ela encaixa melhor */
-    private static double score(Syl[] s, int[] t) { double[] c = total(s, t); return -0.5 * (c[0] - c[1] * c[1] / c[2]); }
+    /** a nota de uma sequência, no tamanho de voz e na altura em que ela encaixa melhor */
+    private static double score(Syl[][] in, double[] price, int[] t) {
+        double top = Double.NEGATIVE_INFINITY;
+        for (int z = 0; z < in.length; z++) { double[] c = total(in[z], t); top = Math.max(top, -0.5 * (c[0] - c[1] * c[1] / c[2]) - price[z]); }
+        return top;
+    }
     private static double register(Syl[] s, int[] t) { double[] c = total(s, t); return c[1] / c[2]; }
 
     /** quanto a voz da sílaba k foge do tom x, com os vizinhos nos tons t: {a, b, w} */

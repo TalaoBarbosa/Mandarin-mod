@@ -23,8 +23,8 @@ public final class ToneCheck {
 
     /**
      * Uma sílaba.
-     * curve = a voz, em semitons acima ou abaixo do registro da palavra (vazia se não deu para medir, ou se o 3º tom saiu
-     * rouco de tão fundo);
+     * curve = a voz, em semitons acima ou abaixo do registro da palavra, já no tamanho dos moldes (veja size; vazia se não deu
+     * para medir, ou se o 3º tom saiu rouco de tão fundo);
      * rival = o outro tom que chegou mais perto (0 = nenhum, a voz reta), e doubt = quanto: até 0, o pedido explica melhor
      * a voz; 1 é o limite para passar;
      * height = quanto a sílaba ficou acima (+) ou abaixo (−) de onde devia, em relação às outras sílabas.
@@ -44,9 +44,10 @@ public final class ToneCheck {
 
     /**
      * voiced = quantos quadros (de 10 ms) com voz há no trecho da palavra: ruído que o reconhecedor tomou por palavra não tem nenhum;
-     * checked / measured = quantas sílabas têm tom para conferir, e em quantas deu para medir a voz.
+     * checked / measured = quantas sílabas têm tom para conferir, e em quantas deu para medir a voz;
+     * size = quanto a pessoa varia a voz: 1 = tanto quanto os moldes, 0,6 = bem menos (0 = não deu para saber).
      */
-    public record Result(boolean ok, List<SylResult> syls, double medianHz, int voiced, int checked, int measured) {
+    public record Result(boolean ok, List<SylResult> syls, double medianHz, int voiced, int checked, int measured, double size) {
         /** errou, mas por muito pouco em todas as sílabas erradas */
         boolean near() { return !ok && syls.stream().allMatch(s -> s.ok() || s.doubt() < NEAR); }
 
@@ -68,6 +69,7 @@ public final class ToneCheck {
         /** os números de cada sílaba conferida, para o log */
         public String detail() {
             StringBuilder b = new StringBuilder();
+            if (size > 0) b.append(String.format(java.util.Locale.ROOT, "voz ×%.2f", size));
             for (SylResult s : syls) {
                 if (!s.checked()) continue;
                 if (b.length() > 0) b.append("; ");
@@ -217,7 +219,7 @@ public final class ToneCheck {
         }
         if (voiced == 0) {   // nenhuma voz no trecho: nada foi conferido (quem chama decide o que fazer com isso)
             for (int i = 0; i < n; i++) res.add(new SylResult(syls.get(i), exp[i], Grade.NONE, "", new double[0], 0, 0, 0));
-            return new Result(true, res, med, 0, checked, 0);
+            return new Result(true, res, med, 0, checked, 0, 0);
         }
 
         // 1) a curva de cada sílaba, em semitons sobre a mediana da fala
@@ -242,18 +244,17 @@ public final class ToneCheck {
         }
 
         // 2) o que o juiz ouviu
-        double shrink = ToneModel.shrink(points);
         ToneModel.Syl[] in = new ToneModel.Syl[n];
         for (int k = 0; k < n; k++) {
-            if (points[k] != null) for (int i = 0; i < P; i++) points[k][i] *= shrink;
-            for (int i = 0; i < curve[k].length; i++) curve[k][i] *= shrink;
             in[k] = new ToneModel.Syl(syls.get(k).tone(), exp[k], Pinyin.sonorantStart(syls.get(k).base()), points[k], curve[k].length, k + 1 < n ? cuts[k + 1][0] - cuts[k][1] : 0);
         }
         ToneModel.Heard[] heard = ToneModel.judge(in, tol);
 
-        // 3) onde desenhar: na altura em que as sílabas certas (ou todas, se nenhuma está) caem em cima dos moldes delas
-        double reg = register(curve, exp, heard, true);
-        if (Double.isNaN(reg)) reg = register(curve, exp, heard, false);
+        // 3) onde desenhar: no tamanho dos moldes, e na altura em que as sílabas certas (ou todas, se nenhuma está) caem em cima deles
+        double size = size(curve, heard);
+        if (size > 0) for (double[] c : curve) for (int i = 0; i < c.length; i++) c[i] /= size;
+        double reg = register(curve, exp, heard, 0);
+        if (Double.isNaN(reg)) reg = register(curve, exp, heard, size > 0 ? size : 1);
         if (Double.isNaN(reg)) reg = 0;
 
         // 4) a cor e a explicação de cada uma
@@ -278,14 +279,44 @@ public final class ToneCheck {
             // a sílaba leve logo depois
             else if ((e == 1 || e == 4) && k + 1 < n && syls.get(k + 1).tone() == 5 && seg[k + 1].length >= LIGHT_POINTS && median(seg[k + 1]) - median(seg[k]) > LIGHT_ABOVE * tol) lightHigh = k + 1;
         }
-        return new Result(all, res, med, voiced, checked, measured);
+        return new Result(all, res, med, voiced, checked, measured, size);
     }
 
-    /** a altura do registro que põe as curvas em cima dos moldes; NaN = nenhuma sílaba serve */
-    private static double register(double[][] curve, int[] exp, ToneModel.Heard[] heard, boolean onlyRight) {
+    /** a linha estica ou encolhe no máximo até aqui */
+    static final double SMALLEST = 0.55, LARGEST = 1.7;
+    /** a favor do tamanho dos moldes (em semitons²): quem se mexeu pouco diz pouco sobre isso */
+    private static final double PRIOR = 25;
+
+    /**
+     * Quanto a pessoa varia a voz, em relação aos moldes dos tons que ela fez; 0 = não deu para saber. Uns falam quase reto e
+     * outros exageram, e o tom é o mesmo: sem isto a linha de quem varia pouco passava longe do molde, e o mod dizia "certo".
+     * Só o 1º tom, que não se mexe, não diz nada.
+     */
+    private static double size(double[][] curve, ToneModel.Heard[] heard) {
+        if (Arrays.stream(heard).noneMatch(h -> h != null && h.heard() > 1)) return 0;
+        int n = curve.length, c = 0;
+        double[] x = new double[n * P], y = new double[n * P];
+        for (int k = 0; k < n; k++) {
+            if (heard[k] == null || heard[k].heard() == ToneModel.FLAT) continue;
+            double[] v = resample(curve[k], P);
+            for (int i = 0; i < P; i++) { x[c] = MOLD[heard[k].heard()][pos(k, n)][i] + decline(k, n); y[c++] = v[i]; }
+        }
+        double mx = mean(Arrays.copyOf(x, c)), my = mean(Arrays.copyOf(y, c)), xy = PRIOR, xx = PRIOR;
+        for (int i = 0; i < c; i++) { xy += (x[i] - mx) * (y[i] - my); xx += (x[i] - mx) * (x[i] - mx); }
+        return Math.max(SMALLEST, Math.min(LARGEST, xy / xx));
+    }
+
+    /**
+     * A altura do registro que põe as curvas em cima dos moldes; NaN = nenhuma sílaba serve. size = 0: só pelas certas. Senão,
+     * por todas, descontando o quanto cada uma ficou alta ou baixa: a que está errada não pode cair em cima do molde dela.
+     */
+    private static double register(double[][] curve, int[] exp, ToneModel.Heard[] heard, double size) {
         int n = exp.length;
         double[] v = new double[n]; int c = 0;
-        for (int k = 0; k < n; k++) if (heard[k] != null && (!onlyRight || heard[k].heard() == exp[k])) v[c++] = height(curve[k], exp[k], pos(k, n)) - decline(k, n);
+        for (int k = 0; k < n; k++) {
+            if (heard[k] == null || size == 0 && heard[k].heard() != exp[k]) continue;
+            v[c++] = height(curve[k], exp[k], pos(k, n)) - decline(k, n) - (size == 0 || n == 1 ? 0 : heard[k].height() / size);
+        }
         return c == 0 ? Double.NaN : median(Arrays.copyOf(v, c));
     }
 }

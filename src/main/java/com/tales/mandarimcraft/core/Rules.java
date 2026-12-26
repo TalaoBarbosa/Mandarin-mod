@@ -19,8 +19,10 @@ import java.util.function.IntUnaryOperator;
 public final class Rules {
     private Rules() {}
 
-    /** uma pilha do inventário, já com a palavra que ela pede */
-    public record Stack(String word, String item, int count) {}
+    /** uma pilha do inventário, já com a palavra que ela pede; special = encantada, com nome, cheia: não é igual às outras do mesmo item */
+    public record Stack(String word, String item, int count, boolean special) {
+        public Stack(String word, String item, int count) { this(word, item, count, false); }
+    }
 
     /** NEW = palavra que ele ainda não acertou; COUNT = "quantos você tem?"; REVIEW = palavra aprendida, com menos dica */
     public enum Kind { NEW, COUNT, REVIEW }
@@ -101,14 +103,21 @@ public final class Rules {
 
     /**
      * Quanto deste item não estava com ele quando o mod foi ligado. Conta pelo item e também pela palavra toda: o ouro bruto que
-     * já era dele e virou barra (as duas coisas são 金子) continua dele.
+     * já era dele e virou barra (as duas coisas são 金子) continua dele. E se ele já tinha um destes e aparece outro encantado,
+     * não dá para saber qual é o novo: só os comuns estão em jogo.
      */
     private static int free(Player p, String word, String item, List<Stack> inv) {
         Map<String, Integer> own = p.own.getOrDefault(word, Map.of());
-        int same = -own.getOrDefault(item, 0), all = 0;
+        int same = -own.getOrDefault(item, 0), all = 0, plain = 0;
         for (int n : own.values()) all -= n;
-        for (Stack s : inv) if (s.word.equals(word)) { all += s.count; if (s.item.equals(item)) same += s.count; }
-        return Math.max(0, Math.min(same, all));
+        for (Stack s : inv) {
+            if (!s.word.equals(word)) continue;
+            all += s.count;
+            if (!s.item.equals(item)) continue;
+            same += s.count;
+            if (!s.special) plain += s.count;
+        }
+        return Math.max(0, Math.min(Math.min(same, all), own.containsKey(item) ? plain : same));
     }
 
     /** uma pilha de algo que ele já aprendeu, sorteada; nas primeiras vezes, de preferência um número pequeno */

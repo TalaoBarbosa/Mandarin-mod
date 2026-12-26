@@ -3,7 +3,7 @@
 Mod de Minecraft (Java 1.21.1, Fabric) para aprender chinês jogando: **quando um item novo entra no inventário, você tem alguns segundos para dizer o nome dele em mandarim, com os tons certos.** Acertou, fica com o item. Errou, perde, ouve a pronúncia e tenta de novo quando pegar outro.
 
 - **Você vê o tom enquanto fala.** A linha da sua voz aparece na hora, por cima do desenho do tom pedido: dá para ver se está subindo, reta ou caindo. No fim ela ganha a cor do resultado (verde = certo, amarelo = por pouco, vermelho = errado) e, embaixo, o que fazer de diferente.
-- **Não precisa calibrar nada.** O juiz dos tons aprendeu com 217 pessoas falando chinês. Vale a forma da linha em cada sílaba e a altura de uma sílaba em relação à outra; falar grosso, fino, alto ou baixo não muda o resultado.
+- **Não precisa calibrar nada.** O juiz dos tons aprendeu com 217 pessoas falando chinês. Vale a forma da linha em cada sílaba e a altura de uma sílaba em relação à outra. Falar grosso, fino, alto ou baixo não muda o resultado, nem variar a voz mais ou menos que os outros.
 - **Funciona sem internet:** o reconhecimento de voz (Vosk, modelo chinês) roda no seu computador, e o áudio não sai dele.
 - 115 palavras curtas do dia a dia (木头, 石头, 铁, 钻石, 面包, 剑…), não os nomes oficiais compridos (橡木原木), com pronúncia gravada por nativos.
 
@@ -24,9 +24,9 @@ Entre num mundo e clique em **[Ligar neste mundo]** no chat (ou `/mandarim comec
 
 **Quando erra.** Você tem mais uma chance na hora, com a dica do que faltou no tom. Se errar de novo, perde a pilha que estava em jogo (o quadro mostra quantos itens são), e a palavra descansa alguns minutos antes de voltar. Uma vez por pergunta, não conta como erro: tom que ficou bem no limite, só metade da palavra, ou voz baixa demais para medir. Problema do mod ou do microfone nunca conta.
 
-Pode pensar em voz alta: um "hm…" antes da palavra, ou a palavra dita duas vezes, não atrapalha. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar.
+Pode pensar em voz alta: um "hm…" antes da palavra não atrapalha, nem uma pausa entre as sílabas. Percebeu que errou? Diga de novo na mesma hora: vale a vez que saiu certa. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar. (Só cuidado quando a palavra tem uma sílaba: um "ah…" sozinho pode soar como outra delas, e aí conta.)
 
-**O que não se perde.** O que estava com você (não em baús) ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Também vira pergunta, mas errar a palavra nova não tira nada. Depois de aprendida, vale o ¼ da pilha das duas perguntas abaixo. O que muda de nome (balde que você encheu, carne que assou) conta como item novo.
+**O que não se perde.** O que estava com você (não em baús) ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Também vira pergunta, mas errar a palavra nova não tira nada. Depois de aprendida, vale o ¼ da pilha das duas perguntas abaixo. O que muda de nome (balde que você encheu, bife que assou) conta como item novo.
 
 **Revisão.** Palavra aprendida volta quando você está com o item: depois de 10 min de jogo, 30 min, 2 h e 6 h, com menos dica (primeiro sem as marcas de tom, depois só o português). Com três revisões certas ela fica **dominada ★** (cada erro desconta uma). Errou: perde **¼ da pilha** (arredondado para cima) e a dica volta um passo. Item único, como ferramenta, não some: a palavra volta a ser nova.
 
@@ -78,8 +78,8 @@ O juiz dos tons aprendeu com umas 12.800 gravações de 217 pessoas, e foi medid
 
 | | passam, das ditas certo | são pegos, dos tons trocados |
 |---|---|---|
-| palavras ditas com calma, como no jogo | **95 de 100** | **93 de 100** |
-| palavras de duas sílabas cortadas de frases corridas, de 216 pessoas | 90 de 100 | 79 de 100 |
+| palavras ditas com calma, como no jogo | **96 de 100** | **91 de 100** |
+| palavras de duas sílabas cortadas de frases corridas, de 216 pessoas | 90 de 100 | 80 de 100 |
 
 Voz reta, sem tom nenhum, quase nunca passa. Os testes do projeto repetem uma parte dessa conta a cada mudança. Com quem está aprendendo, num microfone comum, deve ser um pouco menos.
 
