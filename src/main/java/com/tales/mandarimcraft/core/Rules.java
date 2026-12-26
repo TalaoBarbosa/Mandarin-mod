@@ -64,10 +64,8 @@ public final class Rules {
     public static void time(Player p, int ticks, List<Stack> inv) {
         p.playTicks += ticks;
         p.countTicks += ticks;
-        if (!p.grace.isEmpty()) {   // arquivo antigo, que só guardava a palavra: protege o que ele tem dela agora
-            protect(p, inv, p.grace);
-            p.grace.clear();
-        }
+        // arquivo antigo, que não guardava quantos: o que ele carrega ao trocar de versão continua dele, mesmo o que mudou de palavra
+        if (!p.counted) protect(p, inv);
     }
 
     /** a próxima pergunta, ou null se é hora de sossego ou não há o que perguntar. random(n) = sorteio de 0 a n-1 */
@@ -151,14 +149,18 @@ public final class Rules {
         return best == null || p.playTicks - p.lastPeriodicTick < gap * MINUTE ? null : ask(p, Kind.REVIEW, best, inv);
     }
 
-    /** palavra que ele ainda não acertou e não está descansando: primeiro a que errou menos, com a pilha que tem mais em jogo */
+    /**
+     * palavra que ele ainda não acertou e não está descansando: primeiro o que ele acabou de pegar (tem algo em jogo), depois
+     * o que já carregava; entre essas, a que errou menos, com a pilha que tem mais em jogo
+     */
     private static Ask fresh(Player p, List<Stack> inv) {
         Ask best = null; int bestStreak = 0;
         for (Stack s : inv) {
             if (p.learned.containsKey(s.word) || p.rest.getOrDefault(s.word, 0L) > p.playTicks) continue;
             int streak = p.streak.getOrDefault(s.word, 0);
             Ask a = ask(p, Kind.NEW, s, inv);
-            if (best == null || streak < bestStreak || s.word.equals(best.word) && a.stake > best.stake) { best = a; bestStreak = streak; }
+            boolean first = best == null || a.stake > 0 && best.stake == 0, after = best != null && a.stake == 0 && best.stake > 0;
+            if (first || !after && (streak < bestStreak || s.word.equals(best.word) && a.stake > best.stake)) { best = a; bestStreak = streak; }
         }
         return best;
     }
@@ -245,6 +247,7 @@ public final class Rules {
      * para as que ele já sabe, porque uma revisão errada pode fazer delas palavra nova outra vez.
      */
     public static void protect(Player p, List<Stack> inv) {
+        p.counted = true; p.grace.clear();
         Set<String> words = new HashSet<>();
         for (Stack s : inv) words.add(s.word);
         protect(p, inv, words);

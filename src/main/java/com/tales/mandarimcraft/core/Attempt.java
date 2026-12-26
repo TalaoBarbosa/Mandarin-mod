@@ -67,6 +67,11 @@ public final class Attempt implements AutoCloseable {
             if (!last && quiet < EARLY) return null;
             earlyHeard = at(from, session.finish()); session = null;
             early = question.judge(earlyHeard, engine.ear(rec.audio()), rec.track(), tol);
+            // ouviu a resposta duas vezes: pode ser uma só, dita com pausas ("niú… nǎi"), e o juiz teria visto uma palavra em cada sílaba
+            if (early.pass() && question.twice(early, earlyHeard)) {
+                Take t = again(rec.audio(), rec.track(), start);
+                early = t.verdict; earlyHeard = t.heard;
+            }
         }
         // no treino livre não há resposta esperada: o que ele disse até aqui pode ser o começo de outra palavra
         if (early.pass() && question.word != null) return early;
@@ -74,15 +79,24 @@ public final class Attempt implements AutoCloseable {
         // antes de dizer que errou, ouve tudo mais uma vez, com as pausas encurtadas
         float[] all = rec.audio(); judged = all.length;
         Pitch.Track track = rec.track();
-        Squeezed close = Squeezed.of(all, track, start - LEAD_AGAIN);
-        List<Heard> hs = close.back(engine.recognize(close.audio(), question.grammar, question.nbest));
-        Verdict end = question.judge(hs, engine.ear(close.audio()), track, tol);
+        Take t = again(all, track, start);
+        List<Heard> hs = t.heard;
+        Verdict end = t.verdict;
         if (end.outcome().compareTo(early.outcome()) > 0) { end = early; hs = earlyHeard; }
         if (question.unclear(end, track)) return end.unclear();
         if (end.outcome() != Judge.Outcome.TONES) return end;
         if (end.tones().near()) return end.close();
         for (int k : NUDGE) if (question.judge(hs, null, Pitch.yin(Arrays.copyOfRange(all, k, all.length)), tol).pass()) return end.close();
         return end;
+    }
+
+    private record Take(List<Heard> heard, Verdict verdict) {}
+
+    /** ouve tudo mais uma vez, com as pausas encurtadas */
+    private Take again(float[] all, Pitch.Track track, int start) throws IOException {
+        Squeezed close = Squeezed.of(all, track, start - LEAD_AGAIN);
+        List<Heard> hs = close.back(engine.recognize(close.audio(), question.grammar, question.nbest));
+        return new Take(hs, question.judge(hs, engine.ear(close.audio()), track, tol));
     }
 
     /** até onde (em amostras) a gravação foi julgada: o que veio depois ninguém ouviu */

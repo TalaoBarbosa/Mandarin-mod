@@ -163,7 +163,7 @@ public final class DicionarioScreen extends Screen {
                     .append(Text.literal("  " + Pinyin.pretty(yi + mw.py())).formatted(Formatting.GRAY)));
         } else {
             t.add(Text.literal(w.pt).formatted(Formatting.WHITE));
-            t.add(Text.literal(Desafio.secret(w) ? "É a resposta da pergunta de agora!" : "Nomes das que faltam: escondidos nos ajustes.").formatted(Formatting.GRAY));
+            t.add(Text.literal(Desafio.secret(w) ? "É a resposta da pergunta de agora!" : "Nome escondido: ligue \"Nome nos itens\" nos ajustes.").formatted(Formatting.GRAY));
         }
         if (Progresso.known()) {
             int stage = Progresso.stage(w.key), fails = Progresso.fails(w.key);

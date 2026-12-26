@@ -119,19 +119,15 @@ public final class Judge {
      * Disse duas vezes: começou, parou e disse de novo ("píng… píngguǒ"), ou errou, percebeu e corrigiu. Cada vez é julgada
      * sozinha, com a voz das outras apagada; vale a que saiu certa e, se nenhuma saiu, a última.
      *
-     * Uma palavra dita uma vez só, com pausas, a 1ª escuta às vezes também ouve em dobro. Aí nenhuma das "vezes" passa, e quem
-     * decide é a 2ª, sem as pausas (veja Attempt e Squeezed), que não tem esse engano.
+     * Uma palavra dita uma vez só, com pausas, a 1ª escuta às vezes também ouve em dobro. Aí quem decide é a 2ª, sem as
+     * pausas (veja Attempt e Squeezed), que não tem esse engano.
      */
     private static ToneCheck.Result eachTime(double[] f, List<Piece> pieces, String said, BiFunction<double[], List<Piece>, ToneCheck.Result> judge) {
-        List<int[]> times = new ArrayList<>();
-        for (int a = 0; a < pieces.size(); ) {
-            int[] at = SpeechEngine.span(pieces.subList(a, pieces.size()), said);
-            if (at == null) break;
-            times.add(new int[]{a + at[0], a + at[1]});
-            a += at[1];
-        }
+        List<int[]> times = times(pieces, said);
         if (times.size() < 2) return judge.apply(f, pieces);
         ToneCheck.Result last = null;
+        // corrigir vale: de duas vezes, basta uma certa. De três em diante, duas: em "tū, tú, tǔ, tù" o tom certo está sempre lá, uma vez só
+        int need = times.size() > 2 ? 2 : 1;
         for (int k = 0; k < times.size(); k++) {
             // da vez anterior até a próxima
             int a = k == 0 ? 0 : times.get(k - 1)[1], b = k + 1 == times.size() ? pieces.size() : times.get(k + 1)[0];
@@ -139,36 +135,49 @@ public final class Judge {
             double[] only = new double[f.length];
             if (from < to) System.arraycopy(f, from, only, from, to - from);
             ToneCheck.Result r = judge.apply(only, pieces.subList(a, b));
-            if (r.ok() && r.measured() == r.checked() && r.voiced() >= MIN_VOICED) return r;
+            if (r.ok() && r.measured() == r.checked() && r.voiced() >= MIN_VOICED) { if (--need == 0) return r; continue; }
             if (last == null || r.measured() > 0) last = r;   // sem voz para medir: ele tomou a respiração pela palavra
         }
         return last;
+    }
+
+    /** cada vez que isto aparece no que ele ouviu: {o primeiro pedaço, o seguinte ao último} */
+    static List<int[]> times(List<Piece> pieces, String said) {
+        List<int[]> out = new ArrayList<>();
+        for (int a = 0; a < pieces.size(); ) {
+            int[] at = SpeechEngine.span(pieces.subList(a, pieces.size()), said);
+            if (at == null) break;
+            out.add(new int[]{a + at[0], a + at[1]});
+            a += at[1];
+        }
+        return out;
     }
 
     private static int frame(double sec, double[] f) { return (int) Math.max(0, Math.min(f.length, Math.round(100 * sec))); }
 
     /**
      * Disse só o começo da palavra? O reconhecedor espera a palavra pedida e a "ouve" já na primeira sílaba: das falas
-     * cortadas depois da 1ª sílaba, 70% eram aceitas. Se há menos trechos de voz do que sílabas, ele ouve de novo tendo
-     * que escolher entre a palavra inteira e o começo dela. Nas gravações de nativos isto pega 86% das falas pela metade
-     * e não acusa nenhuma palavra inteira (nem as emendadas, como 羊毛, nem as com pausa).
+     * cortadas depois da 1ª sílaba, 70% eram aceitas. Então ele ouve de novo tendo que escolher entre a palavra inteira e o
+     * começo dela. Nas gravações de nativos isto pega 86% das falas pela metade e não acusa nenhuma palavra inteira (nem as
+     * emendadas, como 羊毛, nem as com pausa). Se há voz para todas as sílabas, só conta o começo repetido ("mù… mù").
      * @return o pedaço, em caracteres da palavra ("箱"); null = disse tudo (ou não dá para saber)
      */
     static String half(Word.Form form, double[] f, double[] rms, Ear ear) throws IOException {
         int n = Pinyin.parse(form.py()).size();
-        if (ear == null || n < 2 || form.zh().length() != form.recJoined().length() || Syllables.voices(f, rms) >= n) return null;
+        if (ear == null || n < 2 || form.zh().length() != form.recJoined().length()) return null;
+        boolean few = Syllables.voices(f, rms) < n;
         String all = form.recJoined(), part = null, g = Grammar.wholeOrPart(form, ear::knows);
         if (g == null) return null;
         double whole = Double.NEGATIVE_INFINITY, best = Double.NEGATIVE_INFINITY;
         for (Heard h : ear.hear(g, 8)) {
-            String s = h.joined();
+            String s = h.joined(), once = s.replaceAll("^(.+?)\\1+$", "$1");   // 木木 → 木
             if (s.contains(all)) whole = Math.max(whole, h.score());
-            else if (!s.isEmpty() && all.startsWith(s) && h.score() > best) { best = h.score(); part = s; }
+            else if (!s.isEmpty() && all.startsWith(once) && (few || !once.equals(s)) && h.score() > best) { best = h.score(); part = once; }
         }
         return part != null && best > whole ? form.zh().substring(0, part.length()) : null;
     }
 
-    /** o treino livre: vale o nome de qualquer item; a palavra "pedida" é a que ele disse (a forma mais longa que aparece no que ouviu) */
+    /** o treino livre: vale qualquer palavra do dicionário; a palavra "pedida" é a que ele disse (a forma mais longa que aparece no que ouviu) */
     public static Verdict any(Iterable<Word> words, List<Word.Form> all, List<Heard> hs, Pitch.Track track, double tol) throws IOException {
         String top = hs.isEmpty() ? "" : hs.get(0).joined();
         Word said = null; int best = 0;

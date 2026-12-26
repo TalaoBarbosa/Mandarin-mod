@@ -75,7 +75,7 @@ final class MandarimCommand {
                 : Text.literal("Mandarim Craft pausado. ").formatted(Formatting.GRAY).append(button("Continuar", "/mandarim continuar", "As perguntas voltam.")), false);
         long outside = data.known(p.getUuid()).keySet().stream().filter(w -> Vocab.get(w) != null && !pd.learned.containsKey(w)).count();
         if (first && outside > 0) c.getSource().sendFeedback(() -> Text.literal("Você já aprendeu " + outside + (outside == 1 ? " palavra" : " palavras") + " em outros mundos. ").formatted(Formatting.GRAY)
-                .append(button("Trazer para este mundo", "/mandarim trazer", "Elas voltam como revisão, com menos dica e só 1/4 da pilha em jogo.")), false);
+                .append(button("Trazer para este mundo", "/mandarim trazer", "Elas voltam como revisão, com só 1/4 da pilha em jogo.")), false);
         return 1;
     }
 
@@ -142,8 +142,8 @@ final class MandarimCommand {
         int n = 0;
         Word one = Vocab.lexicon().find(arg);
         for (Word w : arg.equalsIgnoreCase("tudo") ? Vocab.all() : one == null ? List.<Word>of() : List.of(one)) {
-            data.known(p.getUuid()).remove(w.key);
-            if (Rules.forget(pd, w.key, held)) n++;
+            boolean elsewhere = data.known(p.getUuid()).remove(w.key) != null;
+            if (Rules.forget(pd, w.key, held) | elsewhere) n++;
         }
         if (n > 0) MandarimCraft.cancel(p, false);
         data.save();

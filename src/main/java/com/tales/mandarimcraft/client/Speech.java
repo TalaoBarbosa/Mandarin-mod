@@ -25,7 +25,7 @@ import java.util.zip.ZipInputStream;
 public final class Speech {
     private Speech() {}
 
-    /** o trabalho pesado, um de cada vez e longe da thread do jogo: carregar o modelo, ouvir, listar microfones */
+    /** o trabalho pesado, um de cada vez e longe da thread do jogo: carregar o modelo e ouvir */
     static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "mandarimcraft-voz"); t.setDaemon(true); return t; });
 
     private static volatile SpeechEngine engine;

@@ -35,7 +35,8 @@ final class Calma {
         if (mc.currentScreen instanceof AjustesScreen || mc.currentScreen instanceof DicionarioScreen || mc.currentScreen instanceof TreinoScreen) return "feche esta tela";
         if (now - hurtAt < 5000) return "você levou dano";
         if (p.isSleeping()) return "você está dormindo";
-        if (p.isSubmergedInWater() || p.isInLava()) return "saia da água";
+        if (p.isInLava()) return "saia da lava";
+        if (p.isSubmergedInWater()) return "saia da água";
         boolean supported = p.hasVehicle() || p.isOnGround() || p.isClimbing() || p.getAbilities().flying;
         if (!supported && p.isTouchingWater()) return "saia da água";
         if (p.isFallFlying() || !supported) return "você está no ar";

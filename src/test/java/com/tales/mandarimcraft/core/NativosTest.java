@@ -126,6 +126,11 @@ class NativosTest {
         for (List<Judge.Verdict> l : vs) for (Judge.Verdict v : l) { n++; if (v.outcome() == Judge.Outcome.HALF) metade++; if (v.pass()) { passou++; quais.add(v.word().zh); } }
         System.out.printf("falou só o começo: %d vezes, percebeu %d, passou %d (%s)%n", n, metade, passou, String.join(" ", quais));
         assertTrue(passou <= 0.08 * n, passou + " de " + n + " passaram"); assertTrue(metade >= 0.55 * n, metade + " de " + n);
+        // e repetir o começo ("mù… mù") também não: passavam 34 de 87
+        List<Boolean> dobro = paraTodas(w -> Pinyin.parse(w.py).size() > 1, w -> { float[] m = Vozes.metade(w, Vozes.nativa(w.key), 1, 3); return ouve(w, Vozes.junta(m, m)).julga(w).pass(); });
+        long duas = dobro.stream().filter(b -> b).count();
+        System.out.printf("falou só o começo, duas vezes: passou %d de %d%n", duas, dobro.size());
+        assertTrue(duas <= 0.08 * dobro.size(), duas + " de " + dobro.size());
     }
 
     @Test void barulhoNaoVira_palavra() throws Exception {
@@ -248,5 +253,7 @@ class NativosTest {
         assertFalse(Judge.count(q, 64, engine.recognize(x, q.grammar, Judge.NBEST_COUNT), Pitch.yin(x), 1.0).pass());
         assertEquals(64, q.find("六十四根木头").n()); assertEquals(64, q.find("六十四根").n());
         assertTrue(q.find("二根").er()); assertFalse(q.find("三个").mwOk()); assertNull(q.find("木头"));
+        // dois números na mesma fala: ele percebeu e corrigiu
+        assertEquals(5, q.find("三根五根").n()); assertEquals(3, q.find("五根木头三根").n()); assertEquals(64, q.find("二十二根六十四根").n());
     }
 }

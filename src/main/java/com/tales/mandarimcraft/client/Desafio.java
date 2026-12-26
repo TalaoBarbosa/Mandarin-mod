@@ -313,7 +313,9 @@ public final class Desafio {
     private static void wrong(Listening.Done d) {
         Quadro q = asked(Text.literal("✗ Não foi dessa vez"));
         q.color = Hud.RED;
-        q.stake = Math.min(cur.c.stake(), held(q.icon.getItem()));
+        // os que já eram dele ficam: se gastou alguns enquanto falava, o servidor tira só o que passa deles
+        int mine = cur.c.kind() == Payloads.NEW ? cur.c.count() - cur.c.stake() : 0;
+        q.stake = Math.max(0, Math.min(cur.c.stake(), held(q.icon.getItem()) - mine));
         q.stakeLabel = q.stake > 0 ? "perdeu" : "";
         outcome(q, d); answer(q, d.verdict());
         Som.effect(SoundEvents.ENTITY_VILLAGER_NO, 1.0f, 0.7f);

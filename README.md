@@ -24,9 +24,9 @@ Entre num mundo e clique em **[Ligar neste mundo]** no chat (ou `/mandarim comec
 
 **Quando erra.** Você tem mais uma chance na hora, com a dica do que faltou no tom. Se errar de novo, perde a pilha que estava em jogo (o quadro mostra quantos itens são), e a palavra descansa alguns minutos antes de voltar. Uma vez por pergunta, não conta como erro: tom que ficou bem no limite, só metade da palavra, ou voz baixa demais para medir. Problema do mod ou do microfone nunca conta.
 
-Pode pensar em voz alta: um "hm…" antes da palavra não atrapalha, nem uma pausa entre as sílabas. Percebeu que errou? Diga de novo na mesma hora: vale a vez que saiu certa. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar. (Só cuidado quando a palavra tem uma sílaba: um "ah…" sozinho pode soar como outra delas, e aí conta.)
+Pode pensar em voz alta: um "hm…" antes da palavra não atrapalha, nem uma pausa entre as sílabas. Percebeu que errou? Diga de novo na mesma hora: vale a vez que saiu certa. Mas só uma vez: ir testando os quatro tons em fila não conta. E se sair só um barulho ou um som curto, ele continua ouvindo até o tempo acabar. (Só cuidado quando a palavra tem uma sílaba: um "ah…" sozinho pode soar como outra delas, e aí conta.)
 
-**O que não se perde.** O que estava com você (não em baús) ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Também vira pergunta, mas errar a palavra nova não tira nada. Depois de aprendida, vale o ¼ da pilha das duas perguntas abaixo. O que muda de nome (balde que você encheu, bife que assou) conta como item novo.
+**O que não se perde.** O que estava com você (não em baús) ao ligar o mod, ao continuar depois de uma pausa ou ao sair do criativo. Também vira pergunta, mas errar a palavra nova não tira nada. Depois que você aprende a palavra, esses itens entram na revisão e no "quantos você tem?" como os outros: errou, perde ¼ da pilha. O que muda de nome (balde que você encheu, bife que assou) conta como item novo.
 
 **Revisão.** Palavra aprendida volta quando você está com o item: depois de 10 min de jogo, 30 min, 2 h e 6 h, com menos dica (primeiro sem as marcas de tom, depois só o português). Com três revisões certas ela fica **dominada ★** (cada erro desconta uma). Errou: perde **¼ da pilha** (arredondado para cima) e a dica volta um passo. Item único, como ferramenta, não some: a palavra volta a ser nova.
 
@@ -55,7 +55,7 @@ Quase tudo está também em `/hanyu ajustes`, com o volume do microfone ao vivo.
 | `/hanyu` | mostra a versão e os ajustes |
 | `/hanyu ajustes` · `dicionario` | abre as telas |
 | `/hanyu treinar [palavra]` | treina uma palavra, ou começa pelas que você mais erra |
-| `/hanyu teste` | treino livre: diga o nome de qualquer item |
+| `/hanyu teste` | treino livre: diga qualquer uma das 115 palavras |
 | `/hanyu ouvir <palavra>` | toca a pronúncia (vale 钻石, zuanshi ou diamante) |
 | `/hanyu tons rigido\|normal\|leve` | quanto a voz pode fugir do tom (padrão rígido) |
 | `/hanyu tempo <3-20>` | segundos para falar (padrão 7) |
@@ -74,11 +74,11 @@ Quase tudo está também em `/hanyu ajustes`, com o volume do microfone ao vivo.
 
 ## Quão certo é o julgamento
 
-O juiz dos tons aprendeu com umas 12.800 gravações de 217 pessoas, e foi medido só com pessoas e palavras que ficaram de fora do aprendizado:
+O juiz dos tons aprendeu com umas 12.800 gravações de 217 pessoas, e foi medido só com gravações que ficaram de fora do aprendizado: na primeira linha, palavras novas de uma voz só; na segunda, pessoas novas:
 
 | | passam, das ditas certo | são pegos, dos tons trocados |
 |---|---|---|
-| palavras ditas com calma, como no jogo | **96 de 100** | **91 de 100** |
+| palavras ditas com calma, como no jogo (uma voz) | **96 de 100** | **91 de 100** |
 | palavras de duas sílabas cortadas de frases corridas, de 216 pessoas | 90 de 100 | 80 de 100 |
 
 Voz reta, sem tom nenhum, quase nunca passa. Os testes do projeto repetem uma parte dessa conta a cada mudança. Com quem está aprendendo, num microfone comum, deve ser um pouco menos.

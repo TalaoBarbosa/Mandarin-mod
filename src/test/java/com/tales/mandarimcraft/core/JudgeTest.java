@@ -105,10 +105,27 @@ class JudgeTest {
         assertTrue(Judge.word(w, LEX.allForms(), hs, null, voz(silencio(30), cai, silencio(4), cai, silencio(40), cai, silencio(4), fundo, silencio(60)), 1.0).pass());
         assertTrue(Judge.word(w, LEX.allForms(), hs, null, voz(silencio(30), cai, silencio(4), fundo, silencio(40), cai, silencio(4), cai, silencio(60)), 1.0).pass());
         assertFalse(Judge.word(w, LEX.allForms(), hs, null, voz(silencio(30), cai, silencio(4), cai, silencio(40), cai, silencio(4), sobe, silencio(60)), 1.0).pass(), "errou duas vezes");
+        List<Heard> tres = List.of(new Heard("木板 木板 木板", List.of(new Piece("木板", 0.3, 0.84), new Piece("木板", 1.22, 1.8), new Piece("木板", 2.2, 2.78)), 0));
+        assertFalse(Judge.word(w, LEX.allForms(), tres, null, voz(silencio(30), cai, silencio(4), cai, silencio(40), cai, silencio(4), sobe, silencio(40), cai, silencio(4), fundo, silencio(60)), 1.0).pass(), "foi de tom em tom até acertar");
         // e no número também
         Quantity q = new Quantity(LEX.get("mutou")); hs = List.of(new Heard("三 根 三 根", List.of(new Piece("三", 0.3, 0.54), new Piece("根", 0.58, 0.82), new Piece("三", 1.22, 1.46), new Piece("根", 1.5, 1.74)), 0));
         assertTrue(Judge.count(q, 3, hs, voz(silencio(30), sobe, silencio(4), alto, silencio(40), alto, silencio(4), alto, silencio(60)), 1.0).pass());
         assertFalse(Judge.count(q, 3, hs, voz(silencio(30), sobe, silencio(4), alto, silencio(40), sobe, silencio(4), alto, silencio(60)), 1.0).pass());
+    }
+
+    /** "mù… mù": só o começo de 木头, dito duas vezes. Tem voz para duas sílabas, e o reconhecedor completa sozinho o que faltou */
+    @Test void comecoRepetidoNaoEhAPalavra() throws Exception {
+        double[] cai = silaba(150, 24, 4, 3, 0, -3);
+        Word w = LEX.get("mutou");
+        List<Heard> hs = List.of(new Heard("木头 木头", List.of(new Piece("木头", 0.3, 0.54), new Piece("木头", 0.74, 0.98)), 0));
+        Pitch.Track t = voz(silencio(30), cai, silencio(20), cai, silencio(60));
+        assertEquals(Judge.Outcome.HALF, Judge.word(w, LEX.allForms(), hs, ouvido(new Heard("木 木", List.of(), 5), new Heard("木头", List.of(), 3)), t, 1.0).outcome());
+        // a palavra inteira ganha; e com voz para as duas sílabas, um começo só (o "tou" saiu fraco) não acusa ninguém
+        assertNotEquals(Judge.Outcome.HALF, Judge.word(w, LEX.allForms(), hs, ouvido(new Heard("木 木", List.of(), 3), new Heard("木头", List.of(), 5)), t, 1.0).outcome());
+        assertNotEquals(Judge.Outcome.HALF, Judge.word(w, LEX.allForms(), hs, ouvido(new Heard("木", List.of(), 5), new Heard("木头", List.of(), 3)), t, 1.0).outcome());
+    }
+    private static Judge.Ear ouvido(Heard... hs) {
+        return new Judge.Ear() { public List<Heard> hear(String grammar, int nbest) { return List.of(hs); } public boolean knows(String word) { return true; } };
     }
 
     /** dita com pausas, o reconhecedor se engana de lugar: ouve a palavra inteira num pedaço dela, e outra coisa no resto */

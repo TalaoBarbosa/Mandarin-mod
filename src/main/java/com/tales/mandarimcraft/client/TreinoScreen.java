@@ -33,7 +33,7 @@ public final class TreinoScreen extends Screen {
     private static final int BTN = 92, GAP = 6;
 
     private final Screen parent;
-    /** por onde "próxima" anda; vazia = treino livre: vale o nome de qualquer item */
+    /** por onde "próxima" anda; vazia = treino livre: vale qualquer palavra do dicionário */
     private final List<Word> words;
     private int at;
     private Quadro q;
@@ -78,7 +78,7 @@ public final class TreinoScreen extends Screen {
         Quadro n = new Quadro();
         Word w = word();
         n.syls = List.of();
-        if (w == null) n.pt = "Diga o nome de qualquer item";
+        if (w == null) n.pt = "Diga qualquer palavra do dicionário";
         else describe(n, w);
         n.status = Speech.ready() ? "Aperte espaço e fale" : Speech.status() + "…";
         return n;

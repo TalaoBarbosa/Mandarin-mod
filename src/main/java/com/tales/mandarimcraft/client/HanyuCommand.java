@@ -56,7 +56,7 @@ final class HanyuCommand {
         ClientConfig k = ClientConfig.get();
         say(c, "Mandarim Craft " + MandarimClient.version() + " · reconhecimento: " + Speech.status() + " · microfone: " + (k.mic.isEmpty() ? "padrão do sistema" : k.mic)
                 + "\ntons " + k.tones + " · tempo " + k.seconds + " s · dica " + k.hint + " · chances extras " + k.retries + " · linha " + yn(k.live) + " · escutar antes " + yn(k.hearFirst) + " · nomes " + yn(k.names) + " · gravar " + yn(k.saveAudio)
-                + "\n/hanyu ajustes · dicionario (tecla " + MandarimClient.keyDict.getBoundKeyLocalizedText().getString() + ") · treinar [palavra] · teste (qualquer item) · ouvir <palavra>"
+                + "\n/hanyu ajustes · dicionario (tecla " + MandarimClient.keyDict.getBoundKeyLocalizedText().getString() + ") · treinar [palavra] · teste (qualquer palavra do dicionário) · ouvir <palavra>"
                 + "\n/hanyu tons · tempo · dica · chances · linha · escutar · nomes · gravar: mudam um ajuste");
         return 1;
     }

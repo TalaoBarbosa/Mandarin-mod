@@ -30,7 +30,7 @@ public final class Grammar {
      */
     public static final int CONTEXT_WEIGHT = 8;
 
-    /** todas as palavras, sem contexto (treino livre: vale qualquer item) */
+    /** todas as palavras, sem contexto (treino livre: vale qualquer palavra) */
     public static String any(Collection<Word> words) { return all(words).toString(); }
 
     /** o desafio desta palavra: todas as palavras, com as formas da pedida repetidas */

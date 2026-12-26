@@ -56,6 +56,17 @@ class RulesTest {
         passa(p, 5); assertEquals("gunzi", pergunta(p, mesa, pau).word());
     }
 
+    @Test void oItemNovoVemAntesDoQueEleJaCarregava() {
+        Player p = jogando(); Stack terra = s("tu", 64), pao = s("mianbao", 8), pedra = s("shitou", 30), diamante = s("zuanshi", 2);
+        Rules.protect(p, List.of(terra, pao, pedra));
+        Ask a = pergunta(p, terra, pao, pedra, diamante);
+        assertEquals("zuanshi", a.word()); assertEquals(2, a.stake());
+        // mesmo se a palavra dele já saiu errada mais vezes que as outras
+        Rules.answer(p, a, false, List.of(terra, pao, pedra, diamante)); passa(p, 5);
+        assertEquals("zuanshi", pergunta(p, terra, pao, pedra, diamante).word());
+        assertEquals("tu", pergunta(p, terra, pao, pedra).word());
+    }
+
     @Test void sossegoEntreAsPerguntas() {
         Player p = jogando(); Stack a = s("tu", 5), b = s("hua", 1);
         Rules.answer(p, pergunta(p, a, b), true, List.of(a, b));
@@ -156,6 +167,12 @@ class RulesTest {
         Player q = new Gson().fromJson("{\"started\":true,\"grace\":[\"zuanshi\"]}", Player.class).fix();
         Rules.protect(q, inv); Rules.time(q, 5, inv);
         assertEquals(10, pergunta(q, s("zuanshi", 40)).stake());
+        // o barril era 箱子, que ele já sabia, e na versão nova é 桶: os que ele carrega ao trocar de versão não entram em jogo
+        Player b = new Gson().fromJson("{\"paused\":false,\"started\":true,\"learned\":{\"xiangzi\":5},\"playTicks\":4000}", Player.class).fix();
+        Stack barris = s("tong_balde", "barrel", 16);
+        Rules.time(b, 5, List.of(barris));
+        assertEquals(0, pergunta(b, barris).stake()); assertEquals(4, pergunta(b, s("tong_balde", "barrel", 20)).stake());
+        Rules.time(b, 5, List.of(s("tong_balde", "barrel", 20))); assertEquals(4, pergunta(b, s("tong_balde", "barrel", 20)).stake(), "só protege uma vez");
     }
 
     @Test void revisaoCobraUmQuartoEFicaMaisDificilSoQuandoAcerta() {

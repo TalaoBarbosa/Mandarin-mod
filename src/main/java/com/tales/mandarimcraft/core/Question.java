@@ -33,7 +33,7 @@ public final class Question {
     public static Question word(Lexicon lex, Word w) { return new Question(lex, w, 0); }
     /** "Quantos você tem?": número e classificador, com ou sem o nome */
     public static Question count(Lexicon lex, Word w, int n) { return new Question(lex, w, n); }
-    /** treino livre: vale o nome de qualquer item */
+    /** treino livre: vale qualquer palavra do dicionário */
     public static Question any(Lexicon lex) { return new Question(lex, null, 0); }
 
     Verdict judge(List<Heard> hs, Judge.Ear ear, Pitch.Track track, double tol) throws IOException {
@@ -58,6 +58,16 @@ public final class Question {
      */
     boolean unclear(Verdict v, Pitch.Track track) {
         return v.outcome() == Judge.Outcome.SYLLABLES && (v.heard().isEmpty() || (quantity == null || quantity.find(v.heard()) == null) && few(track));
+    }
+
+    /** nesta fala, ele ouviu a resposta mais de uma vez? */
+    boolean twice(Verdict v, List<SpeechEngine.Heard> hs) {
+        if (word != null) for (SpeechEngine.Heard h : hs) {
+            if (!h.joined().equals(v.heard())) continue;
+            if (quantity != null) { Quantity.Said s = quantity.find(v.heard()); return s != null && Judge.times(h.pieces(), s.joined()).size() > 1; }
+            return word.forms.stream().anyMatch(f -> Judge.times(h.pieces(), f.recJoined()).size() > 1);
+        }
+        return false;
     }
 
     /** há menos trechos de voz do que sílabas na resposta (no treino livre não há resposta, nem poucos) */

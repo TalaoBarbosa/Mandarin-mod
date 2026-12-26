@@ -75,6 +75,7 @@ public final class AjustesScreen extends Screen {
     }
 
     @Override public void tick() {
+        if (still > 0 && --still == 0) flush();
         if (mic == null) openMic();
         else if (Desafio.busy()) closeMic();
         else {
@@ -99,10 +100,10 @@ public final class AjustesScreen extends Screen {
         boolean here = Progresso.known();
         TreeSet<Integer> gaps = new TreeSet<>(List.of(10, 20, 30, 60, 120, 300));
         if (here) gaps.add(Progresso.world.gap());
-        row(x, y, toggle("Neste mundo", "ligado", "desligado", Progresso.active(), "Liga ou pausa as perguntas neste mundo. Ao ligar, errar palavra nova não tira o que você já carrega.", v -> send(v ? "continuar" : "pausar")),
-                CyclingButtonWidget.<Integer>builder(v -> Text.literal(v < 60 ? v + " s" : v / 60 + " min")).values(new ArrayList<>(gaps)).initially(here ? Progresso.world.gap() : 30)
+        row(x, y, toggle("Neste mundo", "ligado", "desligado", power != null ? power : Progresso.active(), "Liga ou pausa as perguntas neste mundo. Ao ligar, errar palavra nova não tira o que você já carrega.", v -> { power = v; still = 10; }),
+                CyclingButtonWidget.<Integer>builder(v -> Text.literal(v % 60 != 0 ? v + " s" : v / 60 + " min")).values(new ArrayList<>(gaps)).initially(gap != null ? gap : here ? Progresso.world.gap() : 30)
                         .tooltip(v -> Tooltip.of(Text.literal("O sossego entre uma pergunta e a outra.")))
-                        .build(0, 0, HALF, 20, Text.literal("Entre perguntas"), (b, v) -> send("ritmo " + v)), here);
+                        .build(0, 0, HALF, 20, Text.literal("Entre perguntas"), (b, v) -> { gap = v; still = 10; }), here);
         y += ROW;
         row(x, y, cycle("Tons", List.of("rigido", "normal", "leve"), List.of("rígido", "normal", "leve"), k.tones, "Quanto a voz pode fugir do tom.", v -> k.tones = v),
                 new SliderWidget(0, 0, HALF, 20, Text.empty(), (k.seconds - 3) / 17.0) {
@@ -142,6 +143,21 @@ public final class AjustesScreen extends Screen {
         return cycle(name, List.of("1", "0"), List.of(yes, no), now ? "1" : "0", tip, v -> set.accept(v.equals("1")));
     }
 
+    /** o que ele mudou deste mundo e o servidor ainda não sabe (null = nada) */
+    private Boolean power;
+    private Integer gap;
+    private int still;
+
+    /**
+     * Manda só a última escolha, meio segundo depois de ele parar de mexer, ou ao fechar: cada volta da roda do mouse em cima
+     * do botão era um comando, e um servidor derruba quem manda muitos seguidos.
+     */
+    private void flush() {
+        if (power != null && power != Progresso.active()) send(power ? "continuar" : "pausar");
+        if (gap != null) send("ritmo " + gap);
+        power = null; gap = null; still = 0;
+    }
+
     private void send(String command) { if (client.getNetworkHandler() != null) client.getNetworkHandler().sendChatCommand("mandarim " + command); }
 
     // ------------------------------------------------------------ desenho
@@ -169,7 +185,7 @@ public final class AjustesScreen extends Screen {
         Hud.tones(ctx, textRenderer, q, x + W - bw, top + ROW, bw, TEST - 4, false);
     }
 
-    @Override public void removed() { ClientConfig.get().save(); closeMic(); }
+    @Override public void removed() { ClientConfig.get().save(); flush(); closeMic(); }
     @Override public void close() { client.setScreen(parent); }
     @Override public boolean shouldPause() { return false; }
 }

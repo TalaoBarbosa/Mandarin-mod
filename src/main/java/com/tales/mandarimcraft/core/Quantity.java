@@ -91,8 +91,12 @@ public final class Quantity {
         return false;
     }
 
-    /** a frase mais longa que aparece no que ele ouviu ("六十四根" ganha de "四根"); null se nenhuma */
+    /**
+     * a frase mais longa que aparece no que ele ouviu ("六十四根" ganha de "四根"); null se nenhuma. De dois números ("三根…
+     * 五根") vale o último: ele percebeu e corrigiu.
+     */
     public Said find(String heard) {
+        for (Said s : longestFirst) if (heard.endsWith(s.joined())) return s;
         for (Said s : longestFirst) if (heard.contains(s.joined())) return s;
         return null;
     }

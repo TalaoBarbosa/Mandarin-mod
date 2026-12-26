@@ -301,9 +301,10 @@ public final class ToneCheck {
             double[] v = resample(curve[k], P);
             for (int i = 0; i < P; i++) { x[c] = MOLD[heard[k].heard()][pos(k, n)][i] + decline(k, n); y[c++] = v[i]; }
         }
-        double mx = mean(Arrays.copyOf(x, c)), my = mean(Arrays.copyOf(y, c)), xy = PRIOR, xx = PRIOR;
-        for (int i = 0; i < c; i++) { xy += (x[i] - mx) * (y[i] - my); xx += (x[i] - mx) * (x[i] - mx); }
-        return Math.max(SMALLEST, Math.min(LARGEST, xy / xx));
+        // quanto uma se espalha sobre quanto a outra se espalha; pela inclinação, uma voz certa de forma diferente saía "pequena" e a linha voava
+        double mx = mean(Arrays.copyOf(x, c)), my = mean(Arrays.copyOf(y, c)), xx = PRIOR, yy = PRIOR;
+        for (int i = 0; i < c; i++) { xx += (x[i] - mx) * (x[i] - mx); yy += (y[i] - my) * (y[i] - my); }
+        return Math.max(SMALLEST, Math.min(LARGEST, Math.sqrt(yy / xx)));
     }
 
     /**

@@ -34,7 +34,9 @@ public final class Player {
     public int countTicks = 0;                                    // tempo jogado desde a última pergunta de quantidade
     public long lastPeriodicTick = 0;                             // quando foi a última revisão
     public long lastAnswerTick = -1_000_000;                      // quando acabou a última pergunta
-    /** só nos arquivos antigos: palavras protegidas, sem dizer quantos itens (veja Rules.time) */
+    /** own já conta itens; false = arquivo de antes disso (veja Rules.time) */
+    public boolean counted;
+    /** só nos arquivos antigos: palavras protegidas, sem dizer quantos itens */
     public Set<String> grace = new HashSet<>();
 
     /** campo apagado ou "null" no arquivo (editado à mão) não pode derrubar o servidor depois */

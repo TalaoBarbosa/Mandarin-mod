@@ -108,6 +108,7 @@ public class MandarimCraft implements ModInitializer {
     private static MutableText gray(String s) { return Text.literal(s).formatted(Formatting.GRAY); }
 
     private static void onJoin(ServerPlayerEntity p) {
+        if (!ServerPlayNetworking.canSend(p, Payloads.Challenge.ID)) return;   // um amigo sem o mod: não há o que ligar
         Player pd = data.get(p.getUuid());
         data.remember(p.getUuid());
         if (data.recovered != null) p.sendMessage(prefix().append(Text.literal(data.recovered
@@ -177,6 +178,7 @@ public class MandarimCraft implements ModInitializer {
                     .append(button("Continuar", "/mandarim continuar", "As perguntas voltam.")), false);
         } else {
             Rules.Outcome o = Rules.answer(pd, a.ask, ans.result() == Payloads.RIGHT, Bag.stacks(p, true));
+            if (o.newAgain()) data.known(p.getUuid()).remove(a.ask.word());   // senão o /mandarim trazer a devolveria sem ele dizer
             int lost = o.lose() > 0 ? Bag.remove(p, a.ask.item(), o.lose()) : 0;
             pd.itemsLost += lost;
             p.sendMessage(result(pd, a.ask, ans.result() == Payloads.RIGHT, o, lost), false);
@@ -207,7 +209,7 @@ public class MandarimCraft implements ModInitializer {
         if (lost > 0) t.append(Text.literal(" · perdeu " + (lost == q.count() ? lost + (lost == 1 ? " item" : " itens") : lost + " de " + q.count())).formatted(Formatting.RED));
         if (o.kept()) t.append(Text.literal(" · você já tinha " + w.zh + ": não perdeu").formatted(Formatting.YELLOW));
         if (o.newAgain()) t.append(Text.literal(" · voltou a ser palavra nova: vem de novo, com o pinyin").formatted(Formatting.YELLOW));
-        if (o.restMinutes() > 0) t.append(gray(" · esta palavra descansa " + o.restMinutes() + " min: pode pegar o item de novo"));
+        if (o.restMinutes() > 0) t.append(gray(" · esta palavra descansa " + o.restMinutes() + " min" + (lost > 0 ? ": pode pegar o item de novo" : "")));
         return t;
     }
 
