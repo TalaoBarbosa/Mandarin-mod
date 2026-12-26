@@ -1,0 +1,8 @@
+# no Windows o git trocaria o fim das linhas, e aí o gradlew não roda no bash e os arquivos do jogo mudam
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ogg binary
+*.ttf binary
+*.gz binary
+*.jar binary

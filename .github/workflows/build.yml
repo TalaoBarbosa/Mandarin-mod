@@ -5,53 +5,77 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# um push novo no mesmo ramo cancela o anterior; no main não, para não parar uma publicação no meio
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  testes:
+    # quem joga usa Windows, e lá o texto em chinês já quebrou uma vez: os testes rodam nos dois
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/preparar
 
-      - uses: actions/setup-java@v4
+      - name: Testes
+        shell: bash
+        run: ./gradlew test --no-daemon --stacktrace
+
+      - name: Guardar o relatório, se algum falhou
+        if: failure()
+        uses: actions/upload-artifact@v6
         with:
-          distribution: temurin
-          java-version: 21
+          name: testes-${{ matrix.os }}
+          path: build/reports/tests/
 
-      # usa o Gradle do wrapper (8.10.2): com Gradle mais novo o Loom 1.8 monta um .jar vazio sem dar erro
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Versões mais novas do Fabric para 1.21.1
-        run: |
-          set -e
-          YARN=$(curl -sf https://meta.fabricmc.net/v2/versions/yarn/1.21.1 | python3 -c "import sys,json; print(json.load(sys.stdin)[0]['version'])")
-          LOADER=$(curl -sf https://meta.fabricmc.net/v2/versions/loader/1.21.1 | python3 -c "import sys,json; print([x for x in json.load(sys.stdin) if x['loader']['stable']][0]['loader']['version'])")
-          API=$(curl -sf https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | python3 -c "import sys,re; v=[x for x in re.findall(r'<version>([^<]+)</version>', sys.stdin.read()) if x.endswith('+1.21.1')]; print(v[-1])")
-          echo "yarn=$YARN loader=$LOADER api=$API"
-          sed -i "s/^yarn_mappings=.*/yarn_mappings=$YARN/; s/^loader_version=.*/loader_version=$LOADER/; s/^fabric_version=.*/fabric_version=$API/" gradle.properties
-
-      - name: Modelo de voz em chinês (Vosk, ~42 MB)
-        run: |
-          mkdir -p src/main/resources/mandarimcraft
-          curl -sfL --retry 3 -o src/main/resources/mandarimcraft/model.zip https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
-          ls -la src/main/resources/mandarimcraft/
+  mod:
+    needs: testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # publicar em Releases
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # o número da versão é a contagem de commits
+      - uses: ./.github/actions/preparar
 
       - name: Montar
-        run: ./gradlew build --no-daemon --stacktrace
+        run: ./gradlew assemble --no-daemon --stacktrace
+
+      - name: Conferir se o .jar está completo
+        run: |
+          ls -la build/libs
+          for f in com/tales/mandarimcraft/MandarimCraft.class mandarimcraft/model.zip META-INF/jars/vosk-0.3.45.jar META-INF/jars/fabric-api- assets/mandarimcraft/sounds/w/mutou.ogg; do
+            unzip -l build/libs/*.jar | grep -qF "$f" || { echo "faltou $f no .jar"; exit 1; }
+          done
 
       - name: Guardar o .jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mandarimcraft
           path: build/libs/*.jar
 
-      - name: Publicar em Releases (versão mais nova)
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+      - name: Publicar em Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        # release normal e marcado como o mais recente: pré-release não aparece no quadro "Releases" da página do repositório
+        # um release por versão (v0.2.31), e os antigos ficam: dá para voltar se a nova tiver problema
         run: |
-          JAR=$(ls build/libs/*.jar | grep -v sources | head -1)
-          VER=$(basename "$JAR" .jar | sed 's/^mandarimcraft-//')
-          gh release delete latest -y --cleanup-tag || true
-          gh release create latest "$JAR" --title "Mandarim Craft $VER" --notes "Baixe o arquivo .jar e coloque na pasta mods do Minecraft 1.21.1 com Fabric (apague as versões antigas do mod de lá). No jogo, /hanyu mostra a versão: $VER." --latest --target "$GITHUB_SHA"
+          JAR=$(ls build/libs/*.jar)
+          VER=$(basename "$JAR" .jar); VER=${VER#mandarimcraft-}
+          TAG="v${VER%%+*}"
+          {
+            echo "Baixe o arquivo \`.jar\` aí embaixo e coloque na pasta \`mods\` do Minecraft 1.21.1 com Fabric. Apague de lá as versões antigas do mod. No jogo, \`/hanyu\` mostra a versão: $VER."
+            echo
+            awk '/^## /{n++} n==1' CHANGELOG.md
+          } > notas.md
+          gh release create "$TAG" "$JAR" --title "Mandarim Craft $VER" --notes-file notas.md --latest --target "$GITHUB_SHA" || gh release upload "$TAG" "$JAR" --clobber
