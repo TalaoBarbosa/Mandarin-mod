@@ -1,0 +1,10 @@
+As pronúncias (assets/mandarimcraft/sounds/w/*.ogg) vêm do projeto Audio-CMN e estão sob a licença
+Creative Commons Attribution-ShareAlike 4.0 International: https://creativecommons.org/licenses/by-sa/4.0/
+
+Palavras: Audio-CMN (CC BY-SA 4.0, 2015), Yue Tan, Nicolas Vion, Hugo Pierre Lopez
+Sílabas:  Audio-CMN (CC BY-SA 4.0, 2015), Chen Wang, Hugo Pierre Lopez
+https://github.com/hugolpz/audio-cmn
+
+Foram modificadas: cortadas, convertidas para Ogg Vorbis, com o volume igualado; 47 palavras foram montadas juntando
+gravações de palavras e sílabas, com a duração e a altura de algumas ajustadas. As versões modificadas continuam sob a
+mesma licença.
