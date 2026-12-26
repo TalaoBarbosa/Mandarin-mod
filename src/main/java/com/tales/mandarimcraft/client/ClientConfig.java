@@ -20,10 +20,13 @@ public final class ClientConfig {
     public String hint = "auto";       // auto (pinyin até acertar; no "quantos você tem?" some conforme acerta) | nenhuma | hanzi | pinyin
     public boolean names = true;       // 汉字 + pinyin na dica dos itens (passar o mouse no inventário)
     public String mic = "";            // microfone escolhido nos ajustes (nome como o Java mostra); "" = o padrão do sistema
+    public boolean live = true;        // a linha do tom enquanto fala
+    public boolean hearFirst = true;   // palavra nova: toca a pronúncia antes de ouvir
     public boolean saveAudio = false;  // guarda o áudio de cada tentativa em mandarimcraft-gravacoes (para ouvir de novo e ajustar o mod)
+    public int[] toneSeen = new int[5], toneRight = new int[5];   // as últimas sílabas de cada tom: conferidas e certas (ver Progresso)
     public int version = 0;            // formato do arquivo (ver sane())
 
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static ClientConfig INSTANCE;
@@ -60,6 +63,7 @@ public final class ClientConfig {
         if (tones == null || !List.of("rigido", "normal", "leve").contains(tones)) tones = "rigido";
         if (hint == null || !List.of("auto", "nenhuma", "hanzi", "pinyin").contains(hint)) hint = "auto";
         if (mic == null) mic = "";
+        if (toneSeen == null || toneSeen.length != 5 || toneRight == null || toneRight.length != 5) { toneSeen = new int[5]; toneRight = new int[5]; }
     }
 
     public void save() {

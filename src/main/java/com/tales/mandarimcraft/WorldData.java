@@ -1,88 +1,76 @@
 package com.tales.mandarimcraft;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
+import com.tales.mandarimcraft.core.JsonFile;
+import com.tales.mandarimcraft.core.Player;
+import com.tales.mandarimcraft.core.Rules;
 
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
-/** O que cada jogador já aprendeu neste mundo (arquivo mandarimcraft.json dentro da pasta do mundo). */
+/**
+ * O progresso de cada jogador: o deste mundo (mandarimcraft.json na pasta do mundo) e a lista das palavras que ele já
+ * aprendeu em qualquer mundo (config/mandarimcraft-palavras.json), que dá para trazer para um mundo novo.
+ */
 public final class WorldData {
-    /** revisão espaçada de uma palavra aprendida */
-    public static final class Review {
-        public int stage = 0;      // quantas revisões seguidas acertou: decide o intervalo até a próxima
-        public int level = 1;      // dica da próxima: 0 pinyin inteiro, 1 sem as marcas de tom, 2 nada
-        public long due = 0;       // quando vem a próxima, em PlayerData.playTicks
+    private final JsonFile<Map<String, Player>> worldFile;
+    private final JsonFile<Map<String, Map<String, Integer>>> knownFile;
+    private final Map<String, Player> players = new HashMap<>();
+    /** jogador → palavra → revisões seguidas certas */
+    private final Map<String, Map<String, Integer>> known = new HashMap<>();
+    /** o arquivo deste mundo estava estragado: true = veio a cópia anterior, false = nada se salvou, null = estava bom */
+    public final Boolean recovered;
+
+    public WorldData(Path world, Path knownWords) {
+        worldFile = new JsonFile<>(world, new TypeToken<>() {});
+        knownFile = new JsonFile<>(knownWords, new TypeToken<>() {});
+        Map<String, Player> m = read(worldFile, world);
+        if (m != null) m.forEach((id, p) -> { if (p != null) players.put(id, p.fix()); });
+        recovered = worldFile.damage() == null ? null : m != null;
+        Map<String, Map<String, Integer>> k = read(knownFile, knownWords);
+        if (k != null) k.forEach((id, w) -> { if (w != null) { w.values().removeIf(Objects::isNull); known.put(id, w); } });
+        else gather(world.toAbsolutePath().normalize().getParent());
     }
 
-    public static final class PlayerData {
-        public boolean paused = true;          // começa pausado: só desafia depois de /mandarim comecar
-        public boolean started = false;
-        public Map<String, Long> learned = new LinkedHashMap<>();   // palavra -> quando aprendeu
-        public Map<String, Integer> fails = new HashMap<>();         // palavra -> quantas vezes errou
-        public Set<String> grace = new HashSet<>();                  // itens que já tinha ao começar: errar não tira
-        public int itemsLost = 0;
-        public Map<String, Integer> countLevel = new HashMap<>();    // palavra -> dica do "quantos você tem?": 0 tudo, 1 só o classificador, 2 nada
-        public int countTicks = 0;                                   // tempo jogado desde o último desafio de quantidade
-        public long playTicks = 0;                                   // tempo jogado com o mod ligado (o relógio das revisões)
-        public long lastPeriodicTick = 0;                            // quando foi o último desafio de revisão ou de quantidade
-        public Map<String, Review> review = new HashMap<>();         // palavra aprendida -> a revisão dela
-
-        /** campo apagado ou "null" no arquivo (editado à mão) não pode derrubar o servidor depois */
-        PlayerData fix() {
-            if (learned == null) learned = new LinkedHashMap<>();
-            if (fails == null) fails = new HashMap<>();
-            if (grace == null) grace = new HashSet<>();
-            if (countLevel == null) countLevel = new HashMap<>();
-            if (review == null) review = new HashMap<>();
-            review.values().removeIf(Objects::isNull);
-            return this;
-        }
-    }
-
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private final Path file;
-    private Map<String, PlayerData> players = new HashMap<>();
-
-    public WorldData(Path file) { this.file = file; }
-
-    public static WorldData load(Path file) {
-        WorldData d = new WorldData(file);
-        try {
-            if (Files.exists(file)) {
-                try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                    Map<String, PlayerData> m = GSON.fromJson(r, new TypeToken<Map<String, PlayerData>>() {}.getType());
-                    if (m != null) {
-                        m.values().removeIf(Objects::isNull);
-                        m.values().forEach(PlayerData::fix);
-                        d.players = m;
-                    }
-                }
+    /** a lista geral ainda não existe: começa com o que há nos mundos vizinhos (a pasta saves) */
+    private void gather(Path world) {
+        if (world == null || world.getParent() == null) return;
+        try (DirectoryStream<Path> saves = Files.newDirectoryStream(world.getParent(), Files::isDirectory)) {
+            for (Path dir : saves) {
+                Map<String, Player> m = new JsonFile<>(dir.resolve("mandarimcraft.json"), new TypeToken<Map<String, Player>>() {}).load();
+                if (m != null) m.forEach((id, p) -> { if (p != null) merge(id, p.fix()); });
             }
-        } catch (Exception e) {
-            // guarda uma cópia antes de começar do zero: o próximo save() sobrescreveria o progresso de todo mundo
-            Path bak = file.resolveSibling(file.getFileName() + ".com-erro");
-            MandarimCraft.LOG.error("Erro lendo {} (cópia guardada em {})", file, bak, e);
-            try { Files.copy(file, bak, java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (Exception ignored) {}
-        }
-        return d;
+        } catch (IOException | DirectoryIteratorException e) { MandarimCraft.LOG.warn("Não deu para olhar os outros mundos: {}", e.toString()); }
     }
 
-    public synchronized void save() {
-        try {
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) { GSON.toJson(players, w); }
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } catch (Exception e) {
-            MandarimCraft.LOG.error("Erro salvando {}", file, e);
-        }
+    private static <T> T read(JsonFile<T> f, Path path) {
+        T v = f.load();
+        if (f.damage() != null) MandarimCraft.LOG.error("{} estava estragado; {} (cópia em .com-erro)", path, v != null ? "usei a versão anterior" : "não deu para aproveitar nada", f.damage());
+        return v;
     }
 
-    public synchronized PlayerData get(UUID id) { return players.computeIfAbsent(id.toString(), k -> new PlayerData()); }
-    public synchronized boolean has(UUID id) { return players.containsKey(id.toString()); }
+    public Player get(UUID id) { return players.computeIfAbsent(id.toString(), k -> new Player()); }
+
+    /** as palavras que o jogador já aprendeu em algum mundo */
+    public Map<String, Integer> known(UUID id) { return known.computeIfAbsent(id.toString(), k -> new HashMap<>()); }
+
+    /** guarda no geral o que ele sabe neste mundo */
+    public void remember(UUID id) { merge(id.toString(), get(id)); }
+
+    private void merge(String id, Player p) {
+        Map<String, Integer> all = known.computeIfAbsent(id, k -> new HashMap<>());
+        Rules.known(p).forEach((w, stage) -> all.merge(w, stage, Math::max));
+    }
+
+    public void save() {
+        try { worldFile.save(players); knownFile.save(known); }
+        catch (IOException e) { MandarimCraft.LOG.error("Não deu para salvar o progresso", e); }
+    }
 }

@@ -40,7 +40,8 @@ public final class Counting {
      * Tons esperados de "número + classificador (+ substantivo)": as regras de Pinyin.expected (3+3, 一 e 不), só que o
      * 一 dentro do número (十一, 二十一: n ≥ 2 aqui, então todo 一 é de número composto) fica no 1º tom, 七/八 antes do
      * 4º tom ficam livres (tem quem fale qí/bá), e o 十 entre dois dígitos (六十四) também: na fala corrida ele sai
-     * fraco, quase neutro (liùshisì). No começo (十二) e no fim (六十) ele continua conferido.
+     * fraco, quase neutro (liùshisì). No começo (十二) e no fim (六十) ele continua conferido. O classificador 个 também sai
+     * leve depois do número (sān ge): fica livre.
      */
     public static int[] expected(String zhPhrase, List<Pinyin.Syl> syls, int numberSyllables) {
         int[] e = Pinyin.expected(zhPhrase, syls);
@@ -51,6 +52,7 @@ public final class Counting {
             else if ((c == '七' || c == '八') && i + 1 < syls.size() && syls.get(i + 1).tone() == 4) e[i] = 0;
             else if (c == '十' && i > 0 && i + 1 < numberSyllables) e[i] = 0;
         }
+        if (numberSyllables < e.length && numberSyllables < h.length() && h.charAt(numberSyllables) == '个') e[numberSyllables] = 0;
         return e;
     }
 

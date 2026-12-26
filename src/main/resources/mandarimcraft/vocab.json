@@ -107,8 +107,7 @@
    "pt": "baú",
    "items": [
     "minecraft:chest",
-    "minecraft:trapped_chest",
-    "minecraft:barrel"
+    "minecraft:trapped_chest"
    ],
    "alts": [],
    "mw": [
@@ -259,7 +258,7 @@
    ],
    "audio": [
     "w:树",
-    "w:苗"
+    "w:禾苗"
    ],
    "rec": "树苗"
   },
@@ -528,8 +527,7 @@
    "pt": "neve",
    "items": [
     "minecraft:snow",
-    "minecraft:snow_block",
-    "minecraft:powder_snow_bucket"
+    "minecraft:snow_block"
    ],
    "alts": [],
    "mw": [
@@ -926,8 +924,7 @@
     }
    ],
    "audio": [
-    "s:huo3",
-    "s:shi2"
+    "w:伙食"
    ],
    "rec": "火石"
   },
@@ -1282,8 +1279,7 @@
    ],
    "audio": [
     "s:da2",
-    "s:huo3",
-    "s:shi2"
+    "w:伙食"
    ],
    "rec": "打 火石"
   },
@@ -1291,9 +1287,11 @@
    "key": "tong_balde",
    "zh": "桶",
    "py": "tong3",
-   "pt": "balde",
+   "pt": "balde, barril",
    "items": [
-    "minecraft:bucket"
+    "minecraft:bucket",
+    "minecraft:barrel",
+    "minecraft:powder_snow_bucket"
    ],
    "alts": [],
    "mw": [
@@ -1634,8 +1632,7 @@
    ],
    "audio": [
     "s:kao2",
-    "s:tu3",
-    "s:dou4"
+    "w:土豆"
    ],
    "rec": "烤土豆"
   },
@@ -1724,8 +1721,7 @@
     }
    ],
    "audio": [
-    "w:鸡",
-    "w:肉"
+    "w:肌肉"
    ],
    "rec": "鸡肉"
   },

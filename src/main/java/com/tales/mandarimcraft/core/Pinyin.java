@@ -46,6 +46,9 @@ public final class Pinyin {
         return t;
     }
 
+    /** o tom do molde que se mostra: o que tem de sair; o 3º antes de 3º não é conferido (0), mas sai subindo, como o 2º */
+    public static int shown(int expected, int tone) { return expected == 0 && tone == 3 ? 2 : expected; }
+
     /** a sílaba começa com som vozeado (m, n, l, r, w, y ou vogal): a voz entra antes do tom, então corta mais do começo */
     public static boolean sonorantStart(String base) {
         return !base.isEmpty() && "mnlrwyaeo".indexOf(base.charAt(0)) >= 0;

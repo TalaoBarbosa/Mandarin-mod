@@ -1,0 +1,154 @@
+package com.tales.mandarimcraft.client;
+
+import com.tales.mandarimcraft.MandarimCraft;
+import com.tales.mandarimcraft.core.Attempt;
+import com.tales.mandarimcraft.core.Judge.Outcome;
+import com.tales.mandarimcraft.core.Judge.Verdict;
+import com.tales.mandarimcraft.core.LiveCurve;
+import com.tales.mandarimcraft.core.Question;
+import com.tales.mandarimcraft.core.Recording;
+import com.tales.mandarimcraft.core.ToneCheck;
+import net.minecraft.client.MinecraftClient;
+
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Uma escuta: o microfone enche a gravação e desenha a linha do tom, outra thread reconhece enquanto a pessoa fala e
+ * decide quando ela terminou, e a do jogo conta o tempo e lê o que mostrar. Cada tentativa cria a sua; depois de close()
+ * nada mais dela chega ao jogo, então o resultado de uma pergunta cancelada não cai na seguinte.
+ */
+final class Listening implements AutoCloseable {
+    enum Phase { OPENING, WAITING, SPEAKING, THINKING }
+
+    /** o que saiu: o veredito, o que ele disse e a linha que desenhou; mute = só vieram zeros, o sistema bloqueou o microfone */
+    record Done(Verdict verdict, float[] audio, LiveCurve.View drawn, boolean mute) {}
+
+    /** se o tempo acaba com ele no meio da fala, dá para terminar */
+    private static final int OVERTIME = 2500;
+    /** depois de um barulho, só volta a ouvir se ainda sobra este tempo; quem pausou no meio da fala volta com pelo menos ONCE_MORE */
+    private static final int WORTH_IT = 1500, ONCE_MORE = 3000;
+    /** a análise leva décimos de segundo: passou disto, travou */
+    private static final int STUCK = 20_000;
+
+    private record Take(Recording rec, LiveCurve curve) {}
+
+    private final Question question;
+    private final Supplier<LiveCurve> curves;
+    private final double tol;
+    private final long total;
+    private final Consumer<Done> done;
+    private final Mic mic;
+    private volatile Take take;
+    private volatile boolean closed, frozen, timeUp, restart;
+    /** tempo já gasto; só a thread do jogo escreve */
+    private volatile long used;
+    private long lastTick = System.currentTimeMillis(), thinking;
+
+    /** curves = uma linha nova a cada recomeço; done = chamado uma vez, na thread do jogo */
+    Listening(Question question, Supplier<LiveCurve> curves, Consumer<Done> done) {
+        ClientConfig k = ClientConfig.get();
+        this.question = question; this.curves = curves; this.done = done;
+        tol = k.tol(); total = k.seconds * 1000L;
+        take = new Take(new Recording(), curves.get());
+        mic = new Mic(k.mic, this::hear);
+        Speech.WORK.execute(this::work);
+    }
+
+    // ------------------------------------------------------------ thread do microfone
+
+    private boolean warned;
+
+    private void hear(float[] x) {
+        if (frozen) return;   // jogo pausado: o relógio também está parado
+        Take t = take;
+        t.rec.add(x, x.length);
+        // a linha é um enfeite do julgamento: se ela falhar, a escuta continua sem ela
+        try { t.curve.update(t.rec); }
+        catch (RuntimeException e) { if (!warned) MandarimCraft.LOG.error("A linha ao vivo falhou", e); warned = true; }
+    }
+
+    // ------------------------------------------------------------ thread do reconhecimento
+
+    private void work() {
+        Verdict v;
+        try { v = listen(); }
+        catch (Throwable e) {   // falha do mod, não do jogador: não pode contar como resposta errada
+            MandarimCraft.LOG.error("Erro analisando a fala", e);
+            v = Verdict.failed(question.word);
+        }
+        mic.close();
+        if (v == null) return;   // cancelada
+        Take t = take;
+        Done d = new Done(v, t.rec.audio(), t.curve.view(), t.rec.frames() > 30 && t.rec.peak() <= 2 / 32768f);
+        MinecraftClient.getInstance().execute(() -> { if (!closed) { closed = true; done.accept(d); } });
+        log(v, d, t.rec);   // depois: gravar no disco não pode atrasar o resultado
+    }
+
+    private Verdict listen() throws Exception {
+        while (!closed) {
+            try (Attempt a = new Attempt(Speech.engine(), question, take.rec, tol)) {
+                for (restart = false; !closed && !restart; ) {
+                    boolean end = timeUp;
+                    Verdict v = a.step(end);
+                    if (v == null) { Thread.sleep(15); continue; }
+                    // foi barulho antes da fala e ainda há tempo: ouve de novo, sem gastar a tentativa
+                    if (!end && v.outcome() == Outcome.SYLLABLES && v.heard().isEmpty() && total - used > WORTH_IT) break;
+                    return v;
+                }
+            }
+            take = new Take(new Recording(), curves.get());
+        }
+        return null;
+    }
+
+    /** uma linha por tentativa no latest.log: o que o mod ouviu, por que aceitou ou não, e os números de cada sílaba */
+    private void log(Verdict v, Done d, Recording rec) {
+        ToneCheck.Result t = v.tones();
+        String file = ClientConfig.get().saveAudio ? Gravacoes.save(d.audio, (v.word() == null ? "treino" : v.word().key) + "_" + v.outcome().tag) : null;
+        float peak = rec.peak();
+        MandarimCraft.LOG.info("[tentativa] pedida: {} | ouvi: '{}'{} | {}{} | tons: {} | voz {} Hz | mic{}: pico {}, fala {}, {} s a {} Hz{}{}",
+                question.word == null ? "(treino)" : question.count > 0 ? question.count + "× " + question.word.zh : question.word.zh, v.heard(),
+                v.first() == null ? "" : " (a 1ª opção do reconhecedor era '" + v.first() + "')", v.outcome().tag, v.note() == null ? "" : ": " + v.note(),
+                t == null ? "-" : (t.ok() ? "ok " : "erro ") + t.summary(), t == null ? "-" : Math.round(t.medianHz()),
+                mic.opened().isEmpty() ? "" : " '" + mic.opened() + "'", peak > 0 ? Math.round(20 * Math.log10(peak)) + " dBFS" : "zero", rec.speaking() ? "detectada" : "não detectada",
+                String.format("%.1f", d.audio.length / 16000.0), mic.rate(), t == null ? "" : " | medidas: " + t.detail(), file == null ? "" : " | gravação: " + file);
+    }
+
+    // ------------------------------------------------------------ thread do jogo
+
+    /**
+     * A cada tick: o tempo só corre com o microfone aberto e o jogo rodando.
+     * @return por que não dá para continuar (microfone, análise travada); null = tudo bem
+     */
+    String tick(boolean paused) {
+        long now = System.currentTimeMillis(), passed = Math.min(250, now - lastTick);   // o jogo engasgou: não desconta tudo
+        lastTick = now;
+        // a pausa cortou a fala no meio: as duas metades juntas não seriam uma palavra
+        if (frozen && !paused && take.rec.speaking()) { restart = true; used = Math.min(used, Math.max(0, total - ONCE_MORE)); }
+        frozen = paused;
+        String trouble = mic.check(passed);
+        if (trouble != null || mic.opening()) return trouble;
+        if (!paused) used += passed;
+        Recording r = take.rec;
+        boolean talking = r.speaking() && r.silentMs() < 700;
+        if (timeUp) thinking += passed;
+        else if (used >= total + (talking ? OVERTIME : 0)) timeUp = true;
+        return thinking > STUCK ? "A análise da fala travou (veja o logs/latest.log)." : null;
+    }
+
+    Phase phase() {
+        if (mic.opening()) return Phase.OPENING;
+        Recording r = take.rec;
+        return timeUp || r.speaking() && r.silentMs() >= Attempt.EARLY ? Phase.THINKING : r.speaking() ? Phase.SPEAKING : Phase.WAITING;
+    }
+
+    LiveCurve.View view() { return take.curve.view(); }
+    float level() { return take.rec.level(); }
+    /** quanto falta: de 1 a 0, e em segundos */
+    float left() { return Math.max(0, total - used) / (float) total; }
+    int seconds() { return (int) ((Math.max(0, total - used) + 999) / 1000); }
+
+    /** larga tudo: nada mais desta escuta chega ao jogo */
+    @Override public void close() { closed = true; mic.close(); }
+}
